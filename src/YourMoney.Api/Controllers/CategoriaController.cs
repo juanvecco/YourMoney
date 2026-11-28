@@ -2,6 +2,9 @@ using Microsoft.AspNetCore.Mvc;
 using YourMoney.Application.DTOs;
 using YourMoney.Application.Interfaces;
 using YourMoney.Domain.Entities;
+using YourMoney.Domain.Enums;
+using System.Globalization;
+using System.Text;
 
 namespace YourMoney.Api.Controllers
 {
@@ -64,6 +67,34 @@ namespace YourMoney.Api.Controllers
             }
         }
 
+        [HttpPost("openfinance-defaults")]
+        public async Task<IActionResult> GarantirCategoriasOpenFinance()
+        {
+            try
+            {
+                var categorias = await _categoriaService.GetAllAsync();
+                var essenciais = await GarantirCategoriaAsync(categorias, "Essenciais", null);
+                var naoEssenciais = await GarantirCategoriaAsync(categorias, "Não essenciais", null);
+                var alimentacao = await GarantirCategoriaAsync(categorias, "Alimentação", essenciais.Id);
+                if (!categorias.Any(categoria => categoria.TipoTransacao == alimentacao.TipoTransacao
+                    && Normalizar(categoria.Descricao) == Normalizar("Mercado")))
+                    await GarantirCategoriaAsync(categorias, "Mercado", alimentacao.Id);
+                var saude = await GarantirCategoriaAsync(categorias, "Saúde", essenciais.Id);
+                var compras = await GarantirCategoriaAsync(categorias, "Compras", naoEssenciais.Id);
+
+                foreach (var nome in new[] { "Farmácia", "Dentista", "Ótica", "Consultas e exames" })
+                    await GarantirCategoriaAsync(categorias, nome, saude.Id);
+                foreach (var nome in new[] { "Vestuário", "Eletrônicos", "Pet", "Livraria" })
+                    await GarantirCategoriaAsync(categorias, nome, compras.Id);
+
+                return Ok(await _categoriaService.GetAllAsync());
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
         [HttpGet("{id}")]
         public async Task<IActionResult> ObterCategoria(Guid id)
         {
@@ -107,6 +138,35 @@ namespace YourMoney.Api.Controllers
                 TipoTransacao = categoria.TipoTransacao,
                 CategoriaPaiId = categoria.CategoriaPaiId
             };
+        }
+
+        private async Task<Categoria> GarantirCategoriaAsync(
+            List<Categoria> categorias,
+            string descricao,
+            Guid? categoriaPaiId)
+        {
+            var existente = categorias.FirstOrDefault(categoria =>
+                categoria.CategoriaPaiId == categoriaPaiId
+                && Normalizar(categoria.Descricao) == Normalizar(descricao));
+            if (existente is not null) return existente;
+
+            var tipo = categoriaPaiId.HasValue
+                ? categorias.Single(categoria => categoria.Id == categoriaPaiId.Value).TipoTransacao
+                : TipoTransacao.Receita;
+            var nova = new Categoria(descricao, tipo, categoriaPaiId);
+            await _categoriaService.AdicionarAsync(nova);
+            categorias.Add(nova);
+            return nova;
+        }
+
+        private static string Normalizar(string descricao)
+        {
+            var normalized = descricao.Normalize(NormalizationForm.FormD);
+            return new string(normalized
+                .Where(character => CharUnicodeInfo.GetUnicodeCategory(character) != UnicodeCategory.NonSpacingMark)
+                .Where(char.IsLetterOrDigit)
+                .Select(char.ToLowerInvariant)
+                .ToArray());
         }
     }
 }

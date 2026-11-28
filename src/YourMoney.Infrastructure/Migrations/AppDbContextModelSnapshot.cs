@@ -858,6 +858,45 @@ namespace YourMoney.Infrastructure.Migrations
                     b.ToTable("tbPluggyCredential", (string)null);
                 });
 
+            modelBuilder.Entity("YourMoney.Domain.Entities.PluggyExpenseCategoryMapping", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("IdCategoria")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ProviderCategoryId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("ProviderDescription")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<bool>("RequiresConfirmation")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("UsuarioId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IdCategoria");
+
+                    b.HasIndex("UsuarioId");
+
+                    b.HasIndex("UsuarioId", "ProviderCategoryId")
+                        .IsUnique();
+
+                    b.ToTable("tbPluggyExpenseCategoryMapping", (string)null);
+                });
+
             modelBuilder.Entity("YourMoney.Domain.Entities.PluggyInvestmentAssetLink", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1477,6 +1516,14 @@ namespace YourMoney.Infrastructure.Migrations
                         .HasPrincipalKey("Id", "UsuarioId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("YourMoney.Domain.Entities.PluggyExpenseCategoryMapping", b =>
+                {
+                    b.HasOne("YourMoney.Domain.Entities.Categoria", null)
+                        .WithMany()
+                        .HasForeignKey("IdCategoria")
+                        .OnDelete(DeleteBehavior.SetNull);
                 });
 
             modelBuilder.Entity("YourMoney.Domain.Entities.PluggyInvestmentAssetLink", b =>

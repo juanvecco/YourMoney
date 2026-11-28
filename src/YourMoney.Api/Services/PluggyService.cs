@@ -1019,6 +1019,47 @@ public sealed class PluggyService : IPluggyService
             targetType: null);
     }
 
+    public async Task<IReadOnlyList<PluggyProviderCategoryDTO>> ListarCategoriasAsync(
+        string usuarioId,
+        CancellationToken cancellationToken = default,
+        Guid? carteiraId = null)
+    {
+        var walletId = await ObterCarteiraIdAsync(usuarioId, carteiraId, cancellationToken);
+        var apiKey = await ObterApiKeyAsync(usuarioId, walletId, cancellationToken);
+        var categories = new List<PluggyProviderCategoryDTO>();
+        var pageNumber = 1;
+        var totalPages = 1;
+
+        while (pageNumber <= totalPages)
+        {
+            var page = await ObterAsync<PluggyPage<PluggyProviderCategoryResponse>>(
+                $"categories?pageSize=500&page={pageNumber}",
+                apiKey,
+                "Não foi possível carregar as categorias da Pluggy.",
+                cancellationToken);
+
+            foreach (var category in page.Results ?? [])
+            {
+                if (string.IsNullOrWhiteSpace(category.Id) || string.IsNullOrWhiteSpace(category.Description))
+                    continue;
+                categories.Add(new PluggyProviderCategoryDTO
+                {
+                    Id = category.Id,
+                    Description = category.Description,
+                    DescriptionTranslated = category.DescriptionTranslated,
+                    ParentId = category.ParentId,
+                    ParentDescription = category.ParentDescription
+                });
+            }
+
+            totalPages = Math.Max(page.TotalPages, 1);
+            if (page.Results.Count == 0) break;
+            pageNumber++;
+        }
+
+        return categories;
+    }
+
     public async Task<PluggyOverviewDTO> ObterVisaoGeralAsync(
         string usuarioId,
         PluggyOverviewFilterDTO filtro,
@@ -1091,6 +1132,11 @@ public sealed class PluggyService : IPluggyService
         string? targetType)
     {
         var apiKey = await ObterApiKeyAsync(usuarioId, carteiraId, cancellationToken);
+        var categoryMappings = targetType is null
+            ? await _dbContext.PluggyExpenseCategoryMappings.AsNoTracking()
+                .Where(mapping => mapping.UsuarioId == usuarioId)
+                .ToDictionaryAsync(mapping => mapping.ProviderCategoryId, StringComparer.Ordinal, cancellationToken)
+            : new Dictionary<string, PluggyExpenseCategoryMapping>(StringComparer.Ordinal);
         var dateFrom = dataInicial.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var dateTo = dataFinal.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var transactions = new List<PluggyTransactionPreviewDTO>();
@@ -1146,6 +1192,9 @@ public sealed class PluggyService : IPluggyService
                         AccountOriginalName = account.OriginalName,
                         LinkedContaFinanceiraId = account.LinkedContaFinanceiraId,
                         Category = transaction.Category,
+                        CategoryId = TextoMetadado(transaction.CategoryId),
+                        MappedCategoryId = ObterCategoriaMapeada(transaction, categoryMappings)?.IdCategoria,
+                        RequiresCategoryConfirmation = CategoriaExigeConfirmacao(transaction, categoryMappings),
                         Date = transaction.Date,
                         Description = string.IsNullOrWhiteSpace(transaction.Description)
                             ? "Transação bancária"
@@ -1581,8 +1630,10 @@ public sealed class PluggyService : IPluggyService
         {
             if (!request.IdContaFinanceira.HasValue || request.IdContaFinanceira.Value == Guid.Empty)
                 throw new ArgumentException("Selecione a conta financeira da despesa.");
-            if (!request.IdCategoria.HasValue || request.IdCategoria.Value == Guid.Empty)
-                throw new ArgumentException("Selecione a categoria da despesa.");
+            ValidarSelecaoCategoria(
+                request.IdCategoria,
+                request.NewCategoryDescription,
+                request.NewCategoryParentId);
         }
     }
 
@@ -2211,6 +2262,28 @@ public sealed class PluggyService : IPluggyService
         return new string(chars);
     }
 
+    private static PluggyExpenseCategoryMapping? ObterCategoriaMapeada(
+        PluggyTransaction transaction,
+        IReadOnlyDictionary<string, PluggyExpenseCategoryMapping> mappings)
+    {
+        var categoryId = TextoMetadado(transaction.CategoryId);
+        return string.IsNullOrWhiteSpace(categoryId) ? null : mappings.GetValueOrDefault(categoryId);
+    }
+
+    private static bool CategoriaExigeConfirmacao(
+        PluggyTransaction transaction,
+        IReadOnlyDictionary<string, PluggyExpenseCategoryMapping> mappings)
+    {
+        var mapping = ObterCategoriaMapeada(transaction, mappings);
+        if (mapping is not null)
+            return mapping.RequiresConfirmation || !mapping.IdCategoria.HasValue;
+
+        return string.Equals(
+            NormalizarDescricao(transaction.Category),
+            "fooddelivery",
+            StringComparison.Ordinal);
+    }
+
     private static string NormalizarMoeda(string? currencyCode) =>
         string.IsNullOrWhiteSpace(currencyCode) ? "UNKNOWN" : currencyCode.Trim().ToUpperInvariant();
 
@@ -2582,6 +2655,15 @@ public sealed class PluggyService : IPluggyService
         public int Page { get; set; }
         public int Total { get; set; }
         public int TotalPages { get; set; }
+    }
+
+    private sealed class PluggyProviderCategoryResponse
+    {
+        public string Id { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+        public string? DescriptionTranslated { get; set; }
+        public string? ParentId { get; set; }
+        public string? ParentDescription { get; set; }
     }
 
     private sealed class PluggyCursorPage<T>

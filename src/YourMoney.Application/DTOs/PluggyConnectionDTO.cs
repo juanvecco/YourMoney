@@ -42,6 +42,9 @@ public sealed class PluggyTransactionPreviewDTO
     public string AccountOriginalName { get; set; } = string.Empty;
     public Guid? LinkedContaFinanceiraId { get; set; }
     public string? Category { get; set; }
+    public string? CategoryId { get; set; }
+    public Guid? MappedCategoryId { get; set; }
+    public bool RequiresCategoryConfirmation { get; set; }
     public DateTimeOffset Date { get; set; }
     public string Description { get; set; } = string.Empty;
     public decimal Amount { get; set; }
@@ -64,6 +67,35 @@ public sealed class PluggyTransactionPreviewDTO
     public bool Importable { get; set; }
     public decimal? SuggestedAmountBrl { get; set; }
     public string? ImportUnavailableReason { get; set; }
+}
+
+public sealed class PluggyProviderCategoryDTO
+{
+    public string Id { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public string? DescriptionTranslated { get; set; }
+    public string? ParentId { get; set; }
+    public string? ParentDescription { get; set; }
+}
+
+public sealed class PluggyExpenseCategoryMappingDTO
+{
+    public string ProviderCategoryId { get; set; } = string.Empty;
+    public string ProviderDescription { get; set; } = string.Empty;
+    public Guid? IdCategoria { get; set; }
+    public bool RequiresConfirmation { get; set; }
+}
+
+public sealed class SavePluggyExpenseCategoryMappingDTO
+{
+    [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.StringLength(64, MinimumLength = 1)]
+    public string ProviderCategoryId { get; set; } = string.Empty;
+
+    [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.StringLength(255, MinimumLength = 1)]
+    public string ProviderDescription { get; set; } = string.Empty;
+
+    public Guid? IdCategoria { get; set; }
+    public bool RequiresConfirmation { get; set; }
 }
 
 public sealed class PluggyAccountLinkRequestDTO

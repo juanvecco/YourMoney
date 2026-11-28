@@ -71,6 +71,11 @@ public interface IPluggyService
         CancellationToken cancellationToken = default,
         Guid? carteiraId = null);
 
+    Task<IReadOnlyList<PluggyProviderCategoryDTO>> ListarCategoriasAsync(
+        string usuarioId,
+        CancellationToken cancellationToken = default,
+        Guid? carteiraId = null);
+
     Task<PluggyOverviewDTO> ObterVisaoGeralAsync(
         string usuarioId,
         PluggyOverviewFilterDTO filtro,

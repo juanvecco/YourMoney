@@ -50,8 +50,10 @@ public sealed class UsuarioDemonstracaoService : IUsuarioDemonstracaoService
         var moradia = CriarCategoria("Moradia", tipoCategoriaDespesa, usuarioId, essenciais.Id);
         var alimentacao = CriarCategoria("Alimentação", tipoCategoriaDespesa, usuarioId, essenciais.Id);
         var transporte = CriarCategoria("Transporte", tipoCategoriaDespesa, usuarioId, essenciais.Id);
+        var saude = CriarCategoria("Saúde", tipoCategoriaDespesa, usuarioId, essenciais.Id);
         var lazer = CriarCategoria("Lazer", tipoCategoriaDespesa, usuarioId, naoEssenciais.Id);
         var assinaturas = CriarCategoria("Assinaturas", tipoCategoriaDespesa, usuarioId, naoEssenciais.Id);
+        var compras = CriarCategoria("Compras", tipoCategoriaDespesa, usuarioId, naoEssenciais.Id);
 
         var energia = CriarCategoria("Energia elétrica", tipoCategoriaDespesa, usuarioId, moradia.Id);
         var aluguel = CriarCategoria("Aluguel", tipoCategoriaDespesa, usuarioId, moradia.Id);
@@ -60,11 +62,20 @@ public sealed class UsuarioDemonstracaoService : IUsuarioDemonstracaoService
         var combustivel = CriarCategoria("Combustível", tipoCategoriaDespesa, usuarioId, transporte.Id);
         var passeios = CriarCategoria("Passeios", tipoCategoriaDespesa, usuarioId, lazer.Id);
         var streaming = CriarCategoria("Streaming", tipoCategoriaDespesa, usuarioId, assinaturas.Id);
+        var farmacia = CriarCategoria("Farmácia", tipoCategoriaDespesa, usuarioId, saude.Id);
+        var dentista = CriarCategoria("Dentista", tipoCategoriaDespesa, usuarioId, saude.Id);
+        var otica = CriarCategoria("Ótica", tipoCategoriaDespesa, usuarioId, saude.Id);
+        var consultasExames = CriarCategoria("Consultas e exames", tipoCategoriaDespesa, usuarioId, saude.Id);
+        var vestuario = CriarCategoria("Vestuário", tipoCategoriaDespesa, usuarioId, compras.Id);
+        var eletronicos = CriarCategoria("Eletrônicos", tipoCategoriaDespesa, usuarioId, compras.Id);
+        var pet = CriarCategoria("Pet", tipoCategoriaDespesa, usuarioId, compras.Id);
+        var livraria = CriarCategoria("Livraria", tipoCategoriaDespesa, usuarioId, compras.Id);
 
         _dbContext.Categorias.AddRange(
             essenciais, naoEssenciais,
-            moradia, alimentacao, transporte, lazer, assinaturas,
-            energia, aluguel, mercado, restaurante, combustivel, passeios, streaming);
+            moradia, alimentacao, transporte, saude, lazer, assinaturas, compras,
+            energia, aluguel, mercado, restaurante, combustivel, passeios, streaming,
+            farmacia, dentista, otica, consultasExames, vestuario, eletronicos, pet, livraria);
         await _dbContext.SaveChangesAsync(cancellationToken);
 
         _dbContext.RegrasNegocioUsuario.AddRange(

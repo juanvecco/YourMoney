@@ -294,6 +294,12 @@ public static class PluggyControllerTests
             Guid? carteiraId = null) =>
             Task.FromResult<IReadOnlyList<PluggyTransactionPreviewDTO>>(Array.Empty<PluggyTransactionPreviewDTO>());
 
+        public Task<IReadOnlyList<PluggyProviderCategoryDTO>> ListarCategoriasAsync(
+            string usuarioId,
+            CancellationToken cancellationToken = default,
+            Guid? carteiraId = null) =>
+            Task.FromResult<IReadOnlyList<PluggyProviderCategoryDTO>>(Array.Empty<PluggyProviderCategoryDTO>());
+
         public Task<PluggyOverviewDTO> ObterVisaoGeralAsync(
             string usuarioId,
             PluggyOverviewFilterDTO filtro,
