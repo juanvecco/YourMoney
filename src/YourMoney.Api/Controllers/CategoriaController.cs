@@ -91,26 +91,19 @@ namespace YourMoney.Api.Controllers
                 var essencial = await GarantirTipoAsync(
                     categorias,
                     "Essencial",
-                    new[] { "Essenciais", "Despesas Essenciais" },
-                    reutilizarRaizLazer: false,
+                    new[] { "Despesas Essenciais", "Despesa Essenciais", "Essenciais", "Despesa Essencial" },
                     usuarioId,
                     cancellationToken);
-                var flexivel = await GarantirTipoAsync(
+                var naoEssenciais = await GarantirTipoAsync(
                     categorias,
-                    "Flexível",
-                    new[] { "Não essenciais", "Não essencial", "Despesas Não Essenciais" },
-                    reutilizarRaizLazer: true,
+                    "Não essenciais",
+                    new[]
+                    {
+                        "Lazer", "Não essencial", "Despesas Não Essenciais", "Flexível", "Financeira",
+                        "Financeiras", "Despesas Financeiras"
+                    },
                     usuarioId,
                     cancellationToken);
-                var financeira = await GarantirTipoAsync(
-                    categorias,
-                    "Financeira",
-                    new[] { "Financeiras", "Despesas Financeiras" },
-                    reutilizarRaizLazer: false,
-                    usuarioId,
-                    cancellationToken);
-
-                await MigrarRaizesLazerAsync(categorias, flexivel, usuarioId, cancellationToken);
 
                 var moradia = await GarantirCategoriaFilhoAsync(categorias, essencial, "Moradia", cancellationToken);
                 var alimentacao = await GarantirCategoriaFilhoAsync(categorias, essencial, "Alimentação", cancellationToken);
@@ -118,10 +111,10 @@ namespace YourMoney.Api.Controllers
                 var saude = await GarantirCategoriaFilhoAsync(categorias, essencial, "Saúde", cancellationToken);
                 var educacao = await GarantirCategoriaFilhoAsync(categorias, essencial, "Educação", cancellationToken);
                 var comunicacao = await GarantirCategoriaFilhoAsync(categorias, essencial, "Comunicação", cancellationToken);
-                var lazer = await GarantirCategoriaFilhoAsync(categorias, flexivel, "Lazer", cancellationToken);
-                var assinaturas = await GarantirCategoriaFilhoAsync(categorias, flexivel, "Assinaturas", cancellationToken);
-                var compras = await GarantirCategoriaFilhoAsync(categorias, flexivel, "Compras", cancellationToken);
-                var encargos = await GarantirCategoriaFilhoAsync(categorias, financeira, "Encargos financeiros", cancellationToken);
+                var lazer = await GarantirCategoriaFilhoAsync(categorias, naoEssenciais, "Lazer", cancellationToken);
+                var assinaturas = await GarantirCategoriaFilhoAsync(categorias, naoEssenciais, "Assinaturas", cancellationToken);
+                var compras = await GarantirCategoriaFilhoAsync(categorias, naoEssenciais, "Compras", cancellationToken);
+                var encargos = await GarantirCategoriaFilhoAsync(categorias, naoEssenciais, "Encargos financeiros", cancellationToken);
 
                 await GarantirCategoriasFilhasAsync(categorias, moradia, new[]
                 {
@@ -151,6 +144,8 @@ namespace YourMoney.Api.Controllers
                 {
                     "Restaurante", "Passeios", "Cinema e shows", "Viagens", "Jogos"
                 }, cancellationToken);
+                foreach (var categoriaLazer in new[] { "Restaurante", "Passeios", "Cinema e shows", "Viagens", "Jogos" })
+                    await MoverCategoriaEntrePaisAsync(categorias, naoEssenciais, lazer, categoriaLazer, cancellationToken);
                 await MoverCategoriaEntrePaisAsync(categorias, alimentacao, lazer, "Restaurante", cancellationToken);
                 await GarantirCategoriaFilhoAsync(categorias, assinaturas, "Streaming", cancellationToken);
                 await GarantirCategoriasFilhasAsync(categorias, compras, new[]
@@ -220,7 +215,6 @@ namespace YourMoney.Api.Controllers
             List<Categoria> categorias,
             string descricao,
             IReadOnlyCollection<string> aliases,
-            bool reutilizarRaizLazer,
             string usuarioId,
             CancellationToken cancellationToken)
         {
@@ -229,19 +223,10 @@ namespace YourMoney.Api.Controllers
                 .Where(categoria => !categoria.CategoriaPaiId.HasValue && nomes.Contains(Normalizar(categoria.Descricao)))
                 .ToArray();
 
-            if (candidatas.Length == 0 && reutilizarRaizLazer)
-            {
-                var raizLazer = categorias.FirstOrDefault(categoria =>
-                    !categoria.CategoriaPaiId.HasValue && Normalizar(categoria.Descricao) == Normalizar("Lazer"));
-                if (raizLazer is not null)
-                {
-                    raizLazer.Atualizar(descricao, raizLazer.TipoTransacao, null);
-                    await _categoriaService.AtualizarAsync(raizLazer);
-                    return raizLazer;
-                }
-            }
-
             var tipo = candidatas.FirstOrDefault(categoria => Normalizar(categoria.Descricao) == Normalizar(descricao))
+                ?? aliases.Select(Normalizar)
+                    .Select(alias => candidatas.FirstOrDefault(categoria => Normalizar(categoria.Descricao) == alias))
+                    .FirstOrDefault(categoria => categoria is not null)
                 ?? candidatas.OrderByDescending(categoria => categorias.Count(item => item.CategoriaPaiId == categoria.Id)).FirstOrDefault();
             if (tipo is null)
             {
@@ -259,38 +244,6 @@ namespace YourMoney.Api.Controllers
                 await MesclarCategoriasAsync(categorias, duplicado, tipo, usuarioId, cancellationToken);
 
             return tipo;
-        }
-
-        private async Task MigrarRaizesLazerAsync(
-            List<Categoria> categorias,
-            Categoria tipoFlexivel,
-            string usuarioId,
-            CancellationToken cancellationToken)
-        {
-            var raizesLazer = categorias
-                .Where(categoria => !categoria.CategoriaPaiId.HasValue
-                    && Normalizar(categoria.Descricao) == Normalizar("Lazer"))
-                .ToArray();
-
-            foreach (var raizLazer in raizesLazer)
-            {
-                var naturezaLazer = await GarantirCategoriaFilhoAsync(
-                    categorias, tipoFlexivel, "Lazer", cancellationToken);
-                var filhos = categorias.Where(categoria => categoria.CategoriaPaiId == raizLazer.Id).ToArray();
-
-                foreach (var filho in filhos)
-                {
-                    var nomeDestino = CanonicalizarFilho(filho.Descricao, tipoFlexivel, categorias);
-                    if (Normalizar(nomeDestino) == Normalizar("Lazer"))
-                        await MoverOuMesclarCategoriaAsync(categorias, filho, naturezaLazer, usuarioId, cancellationToken);
-                    else
-                        await MoverParaPaiAsync(categorias, filho, tipoFlexivel, nomeDestino, usuarioId, cancellationToken);
-                }
-
-                await ReapontarReferenciasCategoriaAsync(raizLazer.Id, tipoFlexivel.Id, usuarioId, cancellationToken);
-                await _categoriaService.RemoverAsync(raizLazer.Id);
-                categorias.Remove(raizLazer);
-            }
         }
 
         private async Task<List<Categoria>> GarantirCategoriasFilhasAsync(
@@ -445,7 +398,7 @@ namespace YourMoney.Api.Controllers
 
             if (pai.CategoriaPaiId is null && nomeRaiz == Normalizar("Essencial") && nome == Normalizar("Habitação"))
                 return "Moradia";
-            if (pai.CategoriaPaiId is null && nomeRaiz == Normalizar("Flexível"))
+            if (pai.CategoriaPaiId is null && nomeRaiz == Normalizar("Não essenciais"))
             {
                 if (nome == Normalizar("Alimentação")) return "Lazer";
                 if (nome == Normalizar("Assinaturas Mensais")) return "Assinaturas";

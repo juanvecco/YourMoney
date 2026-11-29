@@ -45,8 +45,7 @@ public sealed class UsuarioDemonstracaoService : IUsuarioDemonstracaoService
         // O backend aceita os valores 1 e 2 ao validar e consultar essas categorias.
         const TipoTransacao tipoCategoriaDespesa = TipoTransacao.Receita;
         var essencial = CriarCategoria("Essencial", tipoCategoriaDespesa, usuarioId);
-        var flexivel = CriarCategoria("Flexível", tipoCategoriaDespesa, usuarioId);
-        var financeira = CriarCategoria("Financeira", tipoCategoriaDespesa, usuarioId);
+        var naoEssenciais = CriarCategoria("Não essenciais", tipoCategoriaDespesa, usuarioId);
 
         var moradia = CriarCategoria("Moradia", tipoCategoriaDespesa, usuarioId, essencial.Id);
         var alimentacao = CriarCategoria("Alimentação", tipoCategoriaDespesa, usuarioId, essencial.Id);
@@ -54,10 +53,10 @@ public sealed class UsuarioDemonstracaoService : IUsuarioDemonstracaoService
         var saude = CriarCategoria("Saúde", tipoCategoriaDespesa, usuarioId, essencial.Id);
         var educacao = CriarCategoria("Educação", tipoCategoriaDespesa, usuarioId, essencial.Id);
         var comunicacao = CriarCategoria("Comunicação", tipoCategoriaDespesa, usuarioId, essencial.Id);
-        var lazer = CriarCategoria("Lazer", tipoCategoriaDespesa, usuarioId, flexivel.Id);
-        var assinaturas = CriarCategoria("Assinaturas", tipoCategoriaDespesa, usuarioId, flexivel.Id);
-        var compras = CriarCategoria("Compras", tipoCategoriaDespesa, usuarioId, flexivel.Id);
-        var encargos = CriarCategoria("Encargos financeiros", tipoCategoriaDespesa, usuarioId, financeira.Id);
+        var lazer = CriarCategoria("Lazer", tipoCategoriaDespesa, usuarioId, naoEssenciais.Id);
+        var assinaturas = CriarCategoria("Assinaturas", tipoCategoriaDespesa, usuarioId, naoEssenciais.Id);
+        var compras = CriarCategoria("Compras", tipoCategoriaDespesa, usuarioId, naoEssenciais.Id);
+        var encargos = CriarCategoria("Encargos financeiros", tipoCategoriaDespesa, usuarioId, naoEssenciais.Id);
 
         var aluguel = CriarCategoria("Aluguel", tipoCategoriaDespesa, usuarioId, moradia.Id);
         var condominio = CriarCategoria("Condomínio", tipoCategoriaDespesa, usuarioId, moradia.Id);
@@ -101,7 +100,7 @@ public sealed class UsuarioDemonstracaoService : IUsuarioDemonstracaoService
         var iof = CriarCategoria("IOF", tipoCategoriaDespesa, usuarioId, encargos.Id);
 
         _dbContext.Categorias.AddRange(
-            essencial, flexivel, financeira,
+            essencial, naoEssenciais,
             moradia, alimentacao, transporte, saude, educacao, comunicacao,
             lazer, assinaturas, compras, encargos,
             aluguel, condominio, agua, energia, gas,
