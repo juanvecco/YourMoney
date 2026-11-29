@@ -25,14 +25,19 @@ public sealed record PluggyTransactionClassificationResult(string Classification
 
 public static class PluggyTransactionClassifier
 {
-    public static bool IsAvailableInTarget(string classification, string? targetType)
+    public static bool IsAvailableInTarget(
+        string classification,
+        string? targetType,
+        string? classificationReason = null)
     {
         var target = Normalize(targetType);
         var result = Normalize(classification);
+        var reason = Normalize(classificationReason);
         return target switch
         {
             "INVESTMENT" => result is "INVESTMENT" or "REVIEW",
             "EXPENSE" => result is "EXPENSE" or "REVIEW",
+            "REVENUE" => result == "REVENUE" || (result == "REVIEW" && reason == "UNSUPPORTED STATUS"),
             _ => true
         };
     }
@@ -53,9 +58,6 @@ public static class PluggyTransactionClassifier
         var pending = status == "PENDING";
         if (status == "AUTHORIZED" || status == "AUTHORISED")
             return Excluded("UNSUPPORTED_STATUS");
-
-        if (string.IsNullOrWhiteSpace(status))
-            return Review("UNSUPPORTED_STATUS");
 
         var cardBill = IsCardBillPayment(
             source,
@@ -101,7 +103,7 @@ public static class PluggyTransactionClassifier
             return Review("UNSUPPORTED_STATUS");
 
         if (type == "CREDIT")
-            return Excluded("NON_CONSUMPTION");
+            return Revenue();
         if (type != "DEBIT")
             return Review("AMBIGUOUS");
 
@@ -221,6 +223,7 @@ public static class PluggyTransactionClassifier
     }
 
     private static PluggyTransactionClassificationResult Expense() => new("EXPENSE", "CONSUMPTION");
+    private static PluggyTransactionClassificationResult Revenue() => new("REVENUE", "INCOME");
     private static PluggyTransactionClassificationResult Investment() => new("INVESTMENT", "INVESTMENT_APPLICATION");
     private static PluggyTransactionClassificationResult Excluded(string reason) => new("EXCLUDED", reason);
     private static PluggyTransactionClassificationResult Review(string reason) => new("REVIEW", reason);

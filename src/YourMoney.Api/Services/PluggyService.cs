@@ -1069,7 +1069,8 @@ public sealed class PluggyService : IPluggyService
         var walletId = await ObterCarteiraIdAsync(usuarioId, carteiraId, cancellationToken);
         filtro ??= new PluggyOverviewFilterDTO();
         if (!string.IsNullOrWhiteSpace(filtro.TargetType)
-            && !string.Equals(filtro.TargetType, "investment", StringComparison.OrdinalIgnoreCase))
+            && !string.Equals(filtro.TargetType, "investment", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(filtro.TargetType, "revenue", StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("O tipo de destino Open Finance não é válido.");
 
         var hoje = DateOnly.FromDateTime(DateTime.UtcNow.Date);
@@ -1226,7 +1227,10 @@ public sealed class PluggyService : IPluggyService
             .OrderByDescending(transaction => transaction.Date)
             .Where(transaction => PluggyTransactionClassifier.IsAvailableInTarget(
                 transaction.Classification,
-                targetType))
+                targetType,
+                transaction.ClassificationReason))
+            .Where(transaction => !string.Equals(targetType, "revenue", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(transaction.Direction, "CREDIT", StringComparison.OrdinalIgnoreCase))
             .ToArray();
         var targetTransactions = latestTransactions;
         await AnexarSituacaoCadastroAsync(usuarioId, carteiraId, targetTransactions, cancellationToken, targetType);
@@ -1275,6 +1279,10 @@ public sealed class PluggyService : IPluggyService
             && !PodeReconciliarComoDespesa(source, request.ReviewedClassification))
             throw new PluggyTransactionNotImportableException(
                 "Esta transação não foi classificada como despesa de consumo ou ainda não teve sua natureza confirmada.");
+        if (request.RecordType == "revenue"
+            && !PodeReconciliarComoReceita(source, request.ReviewedClassification))
+            throw new PluggyTransactionNotImportableException(
+                "Esta transação não foi classificada como receita ou ainda não teve sua natureza confirmada.");
         if (!source.Importable)
             throw new PluggyTransactionNotImportableException(
                 source.ImportUnavailableReason ?? "Esta transação não pode ser cadastrada como valor em reais.");
@@ -1918,6 +1926,22 @@ public sealed class PluggyService : IPluggyService
         return (posted || pending)
             && string.Equals(source.Classification, "REVIEW", StringComparison.OrdinalIgnoreCase)
             && confirmedExpense;
+    }
+
+    private static bool PodeReconciliarComoReceita(
+        PluggyTransactionPreviewDTO source,
+        string? reviewedClassification)
+    {
+        if (!string.Equals(source.Direction, "CREDIT", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var confirmedRevenue = string.Equals(reviewedClassification, "revenue", StringComparison.OrdinalIgnoreCase);
+        if (string.Equals(source.Classification, "REVENUE", StringComparison.OrdinalIgnoreCase))
+            return string.IsNullOrWhiteSpace(reviewedClassification) || confirmedRevenue;
+
+        return string.Equals(source.Classification, "REVIEW", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(source.ClassificationReason, "UNSUPPORTED_STATUS", StringComparison.OrdinalIgnoreCase)
+            && confirmedRevenue;
     }
 
     private static bool PodeReconciliarComoInvestimento(PluggyTransactionPreviewDTO source)
