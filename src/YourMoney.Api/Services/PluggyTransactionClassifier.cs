@@ -37,7 +37,9 @@ public static class PluggyTransactionClassifier
         {
             "INVESTMENT" => result is "INVESTMENT" or "REVIEW",
             "EXPENSE" => result is "EXPENSE" or "REVIEW",
-            "REVENUE" => result == "REVENUE" || (result == "REVIEW" && reason == "UNSUPPORTED STATUS"),
+            // Revenue review lists may include uncertain credits, but consumers must still
+            // confirm the revenue classification before creating a record.
+            "REVENUE" => result is "REVENUE" or "REVIEW",
             _ => true
         };
     }

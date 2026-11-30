@@ -1940,7 +1940,6 @@ public sealed class PluggyService : IPluggyService
             return string.IsNullOrWhiteSpace(reviewedClassification) || confirmedRevenue;
 
         return string.Equals(source.Classification, "REVIEW", StringComparison.OrdinalIgnoreCase)
-            && string.Equals(source.ClassificationReason, "UNSUPPORTED_STATUS", StringComparison.OrdinalIgnoreCase)
             && confirmedRevenue;
     }
 
