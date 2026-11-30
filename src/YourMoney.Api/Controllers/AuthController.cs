@@ -18,6 +18,7 @@ namespace YourMoney.Api.Controllers
         private readonly ILogger<AuthController> _logger;
         private readonly IUsuarioDemonstracaoService _usuarioDemonstracaoService;
         private readonly RegistrationInviteService _invites;
+        private readonly FunnelEventService? _funnel;
 
         public AuthController(SignInManager<IdentityUser> signInManager,
                               UserManager<IdentityUser> userManager,
@@ -26,7 +27,8 @@ namespace YourMoney.Api.Controllers
                               IConfiguration configuration,
                               ILogger<AuthController> logger,
                               IUsuarioDemonstracaoService usuarioDemonstracaoService,
-                              RegistrationInviteService invites)
+                              RegistrationInviteService invites,
+                              FunnelEventService? funnel = null)
         {
             _signInManager = signInManager;
             _userManager = userManager;
@@ -36,12 +38,18 @@ namespace YourMoney.Api.Controllers
             _logger = logger;
             _usuarioDemonstracaoService = usuarioDemonstracaoService;
             _invites = invites;
+            _funnel = funnel;
         }
 
         [HttpPost("nova-conta")]
         public async Task<ActionResult> Registrar(UsuarioRegistro usuarioRegistro)
         {
             if (!ModelState.IsValid) return CustomResponse(ModelState);
+            if (string.IsNullOrWhiteSpace(usuarioRegistro.Nome))
+            {
+                AdicionarErroProcessamento("Informe um nome válido.");
+                return CustomResponse();
+            }
 
             var goals = OnboardingGoals.Resolve(usuarioRegistro.ObjetivosIniciais, usuarioRegistro.ObjetivoInicial);
             if (goals == null)
@@ -135,6 +143,8 @@ namespace YourMoney.Api.Controllers
             }
 
             var token = await GerarJwt(user.Email);
+            if (_funnel != null)
+                await _funnel.RecordAccountCreatedAsync(user.Id, usuarioRegistro.VisitorId, usuarioRegistro.FlowId, HttpContext.RequestAborted);
             return CustomResponse(token);
         }
 

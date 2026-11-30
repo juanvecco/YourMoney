@@ -56,6 +56,8 @@ namespace YourMoney.Api.Configuration
             services.AddSingleton(TimeProvider.System);
             services.AddScoped<RegistrationInviteService>();
             services.AddScoped<ExternalAccountLinkService>();
+            services.AddScoped<FunnelEventService>();
+            services.AddHostedService<FunnelRetentionService>();
             return services;
         }
     }

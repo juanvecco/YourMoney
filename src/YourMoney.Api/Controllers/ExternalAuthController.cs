@@ -39,6 +39,7 @@ public sealed class ExternalAuthController : MainController
     private readonly ITimeLimitedDataProtector _googleLinkStartProtector;
     private readonly ITimeLimitedDataProtector _googleLinkPendingProtector;
     private readonly ExternalAccountLinkService _accountLinks;
+    private readonly FunnelEventService? _funnel;
 
     public ExternalAuthController(
         SignInManager<IdentityUser> signIn,
@@ -50,7 +51,8 @@ public sealed class ExternalAuthController : MainController
         ILogger<ExternalAuthController> logger,
         RegistrationInviteService invites,
         ApplicationDbContext db,
-        ExternalAccountLinkService accountLinks)
+        ExternalAccountLinkService accountLinks,
+        FunnelEventService? funnel = null)
     {
         _signIn = signIn;
         _users = users;
@@ -62,6 +64,7 @@ public sealed class ExternalAuthController : MainController
         _invites = invites;
         _db = db;
         _accountLinks = accountLinks;
+        _funnel = funnel;
         _googleLinkStartProtector = dataProtection.CreateProtector("YourMoney.GoogleLink.Start.v1").ToTimeLimitedDataProtector();
         _googleLinkPendingProtector = dataProtection.CreateProtector("YourMoney.GoogleLink.Pending.v1").ToTimeLimitedDataProtector();
     }
@@ -298,6 +301,8 @@ public sealed class ExternalAuthController : MainController
         properties.Items["onboarding_source"] = request.OrigemConhecimento ?? "";
         properties.Items["onboarding_invite"] = request.CodigoConvite ?? "";
         properties.Items["login_only"] = request.ModoEntrar ? "true" : "false";
+        properties.Items["funnel_visitor"] = request.VisitorId?.ToString("D") ?? "";
+        properties.Items["funnel_flow"] = request.FlowId?.ToString("D") ?? "";
         return Challenge(properties, provider);
     }
 
@@ -407,6 +412,14 @@ public sealed class ExternalAuthController : MainController
                         if (!inviteConsumed) throw new InvalidOperationException("Convite não está mais disponível.");
                     }
                     await _initialData.CriarDadosIniciaisAsync(user.Id, HttpContext.RequestAborted);
+                    if (_funnel != null)
+                    {
+                        Guid.TryParse(Item("funnel_visitor"), out var visitorId);
+                        Guid.TryParse(Item("funnel_flow"), out var flowId);
+                        await _funnel.RecordAccountCreatedAsync(user.Id,
+                            visitorId == Guid.Empty ? null : visitorId,
+                            flowId == Guid.Empty ? null : flowId, HttpContext.RequestAborted);
+                    }
                 }
                 catch (Exception ex)
                 {

@@ -9,7 +9,7 @@ namespace YourMoney.Api.Models
         public string Nome { get; set; }
 
         [RegularExpression("^(gastos|cartao|objetivos|saldo)$", ErrorMessage = "Escolha um objetivo válido")]
-        public string ObjetivoInicial { get; set; } = "gastos";
+        public string? ObjetivoInicial { get; set; }
 
         public List<string>? ObjetivosIniciais { get; set; }
 
@@ -29,6 +29,9 @@ namespace YourMoney.Api.Models
         public string OrigemConhecimento { get; set; }
 
         public string CodigoConvite { get; set; }
+
+        public Guid? VisitorId { get; set; }
+        public Guid? FlowId { get; set; }
     }
 
     public class UsuarioLogin
@@ -56,6 +59,9 @@ namespace YourMoney.Api.Models
         public string CodigoConvite { get; set; }
 
         public bool ModoEntrar { get; set; }
+
+        public Guid? VisitorId { get; set; }
+        public Guid? FlowId { get; set; }
     }
 
     public class UsuarioEsqueceuSenha

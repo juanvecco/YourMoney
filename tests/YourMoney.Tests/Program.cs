@@ -5,7 +5,11 @@ using YourMoney.Tests.Infrastructure;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
-    ("registration validates onboarding choices", OnboardingTests.RegistrationRequiresSupportedGoalAndSource),
+    ("registration accepts skipped questions and validates explicit answers", OnboardingTests.RegistrationAcceptsSkippedQuestionsAndValidatesExplicitAnswers),
+    ("funnel events validate, deduplicate and reject personal fields", FunnelEventTests.ValidatesDeduplicatesAndRejectsPersonalFields),
+    ("goal preferences read, update and clear only current account", OnboardingGoalsEndpointTests.ReadsUpdatesAndClearsOnlyCurrentAccount),
+    ("email registration skips questions and rolls back failures", RegistrationTests.EmailRegistrationSkipsQuestionsAndRollsBackFailures),
+    ("external registration accepts skipped questions and explicit refusal", ExternalRegistrationTests.OptionalQuestionsAndDuplicateAccountsKeepTheirRules),
     ("social methods require complete config", ExternalOnboardingTests.MethodsRequireCompleteProviderConfiguration),
     ("Apple client assertion is short lived", ExternalOnboardingTests.AppleSecretUsesServiceIdAndShortExpiry),
     ("social providers use server callbacks", ExternalOnboardingTests.ConfiguredProvidersUseExpectedCallbacks),
