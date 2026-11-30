@@ -20,6 +20,7 @@ public sealed class FunnelRetentionService : BackgroundService
             {
                 using var scope = _scopes.CreateScope();
                 var events = scope.ServiceProvider.GetRequiredService<FunnelEventService>();
+                if (!events.Enabled) continue;
                 await events.DeleteExpiredAsync(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { return; }
