@@ -94,16 +94,19 @@ public static class PluggyTransactionClassifier
             return Excluded("CARD_BILL_PAYMENT");
         if (transfer)
             return Excluded("TRANSFER");
-        if (redemption)
-            return Excluded("REDEMPTION");
         if (reversal)
             return Excluded("REVERSAL");
+        if (redemption)
+            // Incoming redemptions are ambiguous: they may be investment income or a return of principal.
+            return type == "CREDIT" ? Review("REDEMPTION") : Excluded("REDEMPTION");
         if (pixMayBeTransfer)
             return Review("AMBIGUOUS");
 
         if (status != "POSTED" && !pending)
             return Review("UNSUPPORTED_STATUS");
 
+        if (type == "CREDIT" && (investmentEvidence || expenseEvidence))
+            return Review("CONFLICTING_SIGNALS");
         if (type == "CREDIT")
             return Revenue();
         if (type != "DEBIT")

@@ -78,6 +78,19 @@ public static class PluggyTransactionClassifierTests
             category: "Fixed Income Investment",
             description: "Resgate RDB").Classification,
             "A redemption must not be classified as an investment acquisition");
+        var incomingRedemption = Classify(
+            type: "CREDIT",
+            operationType: "REDEMPTION",
+            category: "Fixed Income Investment",
+            description: "XPML11",
+            merchantName: null);
+        TestAssert.Equal("REVIEW", incomingRedemption.Classification,
+            "A credit marked as an investment redemption must be available for explicit revenue review");
+        TestAssert.Equal("REDEMPTION", incomingRedemption.Reason,
+            "The review must preserve the provider's redemption warning");
+        TestAssert.True(PluggyTransactionClassifier.IsAvailableInTarget(
+                incomingRedemption.Classification, "revenue", incomingRedemption.Reason),
+            "An incoming redemption review must reach the revenue queue");
         var pendingPurchase = Classify(status: "PENDING");
         TestAssert.Equal("REVIEW", pendingPurchase.Classification,
             "A pending purchase must remain visible for an explicit expense decision");
@@ -114,8 +127,11 @@ public static class PluggyTransactionClassifierTests
             "Conflicting purchase and investment evidence must be reviewed");
         TestAssert.Equal("REVIEW", Classify(type: null, operationType: "PURCHASE").Classification,
             "Missing direction cannot be inferred from description or category");
-        TestAssert.Equal("EXCLUDED", Classify(type: "CREDIT", operationType: "PURCHASE").Classification,
-            "A credit must not be offered as a consumption expense");
+        var conflictingCredit = Classify(type: "CREDIT", operationType: "PURCHASE");
+        TestAssert.Equal("REVIEW", conflictingCredit.Classification,
+            "A credit with purchase signals must be reviewed instead of inferred as income or expense");
+        TestAssert.Equal("CONFLICTING_SIGNALS", conflictingCredit.Reason,
+            "The review must explain the contradictory direction and purchase evidence");
         return Task.CompletedTask;
     }
 
