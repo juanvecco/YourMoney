@@ -10,6 +10,7 @@ namespace YourMoney.Domain.Repositories
         Task<List<ReceitaRecorrente>> ListarAsync(string usuarioId, bool? ativas = null);
         Task<List<ReceitaRecorrente>> ListarElegiveisParaMesAsync(string usuarioId, DateTime mesReferencia);
         Task<List<ReceitaRecorrente>> ListarElegiveisParaReservaAsync(string usuarioId, DateTime mesReferencia);
+        Task<List<ReceitaRecorrente>> ListarElegiveisParaProjecaoReservaAsync(string usuarioId, DateTime dataReferencia);
         Task<List<ReceitaRecorrente>> ListarElegiveisParaInvestimentoAsync(string usuarioId, DateTime mesReferencia);
         Task<List<ReceitaRecorrente>> ListarReservasSalariaisAtivasAsync(string usuarioId, DateTime mesReferencia);
         Task AdicionarOcorrenciaAsync(ReceitaRecorrenteOcorrencia ocorrencia);

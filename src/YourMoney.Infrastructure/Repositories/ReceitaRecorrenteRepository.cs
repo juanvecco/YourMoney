@@ -78,6 +78,21 @@ namespace YourMoney.Infrastructure.Repositories
                 .ToListAsync();
         }
 
+        public Task<List<ReceitaRecorrente>> ListarElegiveisParaProjecaoReservaAsync(string usuarioId, DateTime dataReferencia)
+        {
+            var data = dataReferencia.Date;
+
+            return _context.ReceitasRecorrentes
+                .Include(r => r.ContaFinanceira)
+                .Where(r => r.UsuarioId == usuarioId
+                    && r.Ativa
+                    && r.ConsideraReservaEmergencia
+                    && (!r.DataTermino.HasValue || r.DataTermino.Value >= data))
+                .OrderBy(r => r.Descricao)
+                .ThenBy(r => r.Id)
+                .ToListAsync();
+        }
+
         public Task<List<ReceitaRecorrente>> ListarElegiveisParaInvestimentoAsync(string usuarioId, DateTime mesReferencia)
         {
             var mes = ReceitaRecorrente.NormalizarMesReferencia(mesReferencia);

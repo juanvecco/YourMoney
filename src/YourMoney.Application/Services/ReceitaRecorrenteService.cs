@@ -167,21 +167,23 @@ namespace YourMoney.Application.Services
 
         public async Task<ProjecaoReservaEmergenciaResponse> ObterProjecaoReservaAsync()
         {
-            var mesAtual = ReceitaRecorrente.NormalizarMesReferencia(DateTime.Today);
-            var recorrencias = await _recorrenteRepository.ListarElegiveisParaReservaAsync(
+            var dataReferencia = DateTime.Today;
+            var recorrencias = await _recorrenteRepository.ListarElegiveisParaProjecaoReservaAsync(
                 _currentUserService.UserId,
-                mesAtual);
+                dataReferencia);
 
             return new ProjecaoReservaEmergenciaResponse
             {
                 Itens = recorrencias
-                    .Where(r => r.EstaElegivelParaReserva(mesAtual))
+                    .Where(r => r.EstaElegivelParaProjecaoReserva(dataReferencia))
                     .Select(r => new ProjecaoReservaEmergenciaItemResponse
                     {
                         ReceitaRecorrenteId = r.Id,
                         Descricao = r.Descricao,
                         ContaDescricao = r.ContaFinanceira?.Descricao ?? string.Empty,
                         EhSalario = r.EhSalario,
+                        DataInicio = r.DataInicio,
+                        AindaNaoComecou = r.AindaNaoComecou(dataReferencia),
                         ValorMensal = r.ValorPrevisto,
                         ValorSeisMeses = r.ValorPrevisto * 6m,
                         ValorDozeMeses = r.ValorPrevisto * 12m

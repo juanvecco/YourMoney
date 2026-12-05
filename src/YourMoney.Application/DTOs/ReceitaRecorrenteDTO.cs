@@ -76,6 +76,8 @@ namespace YourMoney.Application.DTOs
         public string Descricao { get; set; } = string.Empty;
         public string ContaDescricao { get; set; } = string.Empty;
         public bool EhSalario { get; set; }
+        public DateTime DataInicio { get; set; }
+        public bool AindaNaoComecou { get; set; }
         public decimal ValorMensal { get; set; }
         public decimal ValorSeisMeses { get; set; }
         public decimal ValorDozeMeses { get; set; }

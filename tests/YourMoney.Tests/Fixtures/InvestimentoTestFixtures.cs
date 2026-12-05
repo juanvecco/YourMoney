@@ -155,6 +155,8 @@ namespace YourMoney.Tests.Fixtures
         public Task<List<ReceitaRecorrente>> ListarAsync(string usuarioId, bool? ativas = null) => Task.FromResult(Recorrencias.Where(r => r.UsuarioId == usuarioId).ToList());
         public Task<List<ReceitaRecorrente>> ListarElegiveisParaMesAsync(string usuarioId, DateTime mes) => ListarElegiveisParaInvestimentoAsync(usuarioId, mes);
         public Task<List<ReceitaRecorrente>> ListarElegiveisParaReservaAsync(string usuarioId, DateTime mes) => ListarReservasSalariaisAtivasAsync(usuarioId, mes);
+        public Task<List<ReceitaRecorrente>> ListarElegiveisParaProjecaoReservaAsync(string usuarioId, DateTime dataReferencia) =>
+            Task.FromResult(Recorrencias.Where(r => r.UsuarioId == usuarioId && r.EstaElegivelParaProjecaoReserva(dataReferencia)).ToList());
         public Task AdicionarOcorrenciaAsync(ReceitaRecorrenteOcorrencia ocorrencia) => Task.CompletedTask;
         public Task AtualizarOcorrenciaAsync(ReceitaRecorrenteOcorrencia ocorrencia) => Task.CompletedTask;
         public Task<ReceitaRecorrenteOcorrencia?> ObterOcorrenciaAsync(Guid recorrenciaId, DateTime mesReferencia, string usuarioId) => Task.FromResult<ReceitaRecorrenteOcorrencia?>(null);

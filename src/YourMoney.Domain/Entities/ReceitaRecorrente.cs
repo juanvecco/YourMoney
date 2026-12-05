@@ -119,6 +119,18 @@ namespace YourMoney.Domain.Entities
             return ConsideraReservaEmergencia && EstaElegivelParaMes(mesReferencia);
         }
 
+        public bool EstaElegivelParaProjecaoReserva(DateTime dataReferencia)
+        {
+            return ConsideraReservaEmergencia
+                && Ativa
+                && (!DataTermino.HasValue || DataTermino.Value.Date >= dataReferencia.Date);
+        }
+
+        public bool AindaNaoComecou(DateTime dataReferencia)
+        {
+            return DataInicio.Date > dataReferencia.Date;
+        }
+
         public DateTime CalcularDataSugerida(DateTime mesReferencia)
         {
             var mes = NormalizarMesReferencia(mesReferencia);
