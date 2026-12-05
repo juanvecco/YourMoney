@@ -168,6 +168,7 @@ namespace YourMoney.Application.Services
         public async Task<ProjecaoReservaEmergenciaResponse> ObterProjecaoReservaAsync()
         {
             var dataReferencia = DateTime.Today;
+            var mesReferencia = ReceitaRecorrente.NormalizarMesReferencia(dataReferencia);
             var recorrencias = await _recorrenteRepository.ListarElegiveisParaProjecaoReservaAsync(
                 _currentUserService.UserId,
                 dataReferencia);
@@ -176,17 +177,24 @@ namespace YourMoney.Application.Services
             {
                 Itens = recorrencias
                     .Where(r => r.EstaElegivelParaProjecaoReserva(dataReferencia))
-                    .Select(r => new ProjecaoReservaEmergenciaItemResponse
+                    .Select(r => new
                     {
-                        ReceitaRecorrenteId = r.Id,
-                        Descricao = r.Descricao,
-                        ContaDescricao = r.ContaFinanceira?.Descricao ?? string.Empty,
-                        EhSalario = r.EhSalario,
-                        DataInicio = r.DataInicio,
-                        AindaNaoComecou = r.AindaNaoComecou(dataReferencia),
-                        ValorMensal = r.ValorPrevisto,
-                        ValorSeisMeses = r.ValorPrevisto * 6m,
-                        ValorDozeMeses = r.ValorPrevisto * 12m
+                        Recorrencia = r,
+                        MesesEmSeisMeses = r.ContarMesesNaJanelaProjecao(mesReferencia, 6),
+                        MesesEmDozeMeses = r.ContarMesesNaJanelaProjecao(mesReferencia, 12)
+                    })
+                    .Where(x => x.MesesEmDozeMeses > 0)
+                    .Select(x => new ProjecaoReservaEmergenciaItemResponse
+                    {
+                        ReceitaRecorrenteId = x.Recorrencia.Id,
+                        Descricao = x.Recorrencia.Descricao,
+                        ContaDescricao = x.Recorrencia.ContaFinanceira?.Descricao ?? string.Empty,
+                        EhSalario = x.Recorrencia.EhSalario,
+                        DataInicio = x.Recorrencia.DataInicio,
+                        AindaNaoComecou = x.Recorrencia.AindaNaoComecou(dataReferencia),
+                        ValorMensal = x.Recorrencia.ValorPrevisto,
+                        ValorSeisMeses = x.Recorrencia.ValorPrevisto * x.MesesEmSeisMeses,
+                        ValorDozeMeses = x.Recorrencia.ValorPrevisto * x.MesesEmDozeMeses
                     })
                     .ToList()
             };

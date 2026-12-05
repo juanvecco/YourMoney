@@ -131,6 +131,28 @@ namespace YourMoney.Domain.Entities
             return DataInicio.Date > dataReferencia.Date;
         }
 
+        public int ContarMesesNaJanelaProjecao(DateTime mesReferencia, int mesesJanela)
+        {
+            if (mesesJanela <= 0)
+                throw new ArgumentOutOfRangeException(nameof(mesesJanela), "A janela da projeção deve ter ao menos 1 mês.");
+
+            var inicioJanela = NormalizarMesReferencia(mesReferencia);
+            var fimJanela = inicioJanela.AddMonths(mesesJanela - 1);
+            var inicioVigencia = NormalizarMesReferencia(DataInicio);
+            var fimVigencia = DataTermino.HasValue
+                ? NormalizarMesReferencia(DataTermino.Value)
+                : fimJanela;
+
+            var primeiroMes = inicioVigencia > inicioJanela ? inicioVigencia : inicioJanela;
+            var ultimoMes = fimVigencia < fimJanela ? fimVigencia : fimJanela;
+
+            if (ultimoMes < primeiroMes)
+                return 0;
+
+            return (ultimoMes.Year - primeiroMes.Year) * 12
+                + ultimoMes.Month - primeiroMes.Month + 1;
+        }
+
         public DateTime CalcularDataSugerida(DateTime mesReferencia)
         {
             var mes = NormalizarMesReferencia(mesReferencia);

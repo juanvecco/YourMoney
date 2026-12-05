@@ -105,8 +105,68 @@ namespace YourMoney.Tests.Application
 
             TestAssert.Equal(request.DataInicio, item.DataInicio, "Projection should include recurrence start date");
             TestAssert.True(item.AindaNaoComecou, "Future recurrence should be identified as not started");
-            TestAssert.Equal(30000m, item.ValorSeisMeses, "Future recurrence should retain the existing six-month projection formula");
-            TestAssert.Equal(60000m, item.ValorDozeMeses, "Future recurrence should retain the existing twelve-month projection formula");
+            TestAssert.Equal(20000m, item.ValorSeisMeses, "A recurrence starting two months later should count only four months in the six-month window");
+            TestAssert.Equal(50000m, item.ValorDozeMeses, "A recurrence starting two months later should count only ten months in the twelve-month window");
+        }
+
+        public static async Task StartsNextMonthCountsOnlyMonthsInsideProjectionWindows()
+        {
+            var repository = new InMemoryReceitaRecorrenteRepository();
+            var service = CriarService(repository, new FakeReceitaService());
+            var request = Request(valor: 2000m);
+            request.DataInicio = DateTime.Today.AddMonths(1).Date;
+            request.DataRecebimento = request.DataInicio.AddDays(4);
+            await service.CriarAsync(request);
+
+            var item = (await service.ObterProjecaoReservaAsync()).Itens.Single();
+
+            TestAssert.Equal(10000m, item.ValorSeisMeses, "A recurrence starting next month should count five months in the six-month window");
+            TestAssert.Equal(22000m, item.ValorDozeMeses, "A recurrence starting next month should count eleven months in the twelve-month window");
+        }
+
+        public static async Task StartsAfterSixMonthHorizonCountsOnlyInTwelveMonthWindow()
+        {
+            var repository = new InMemoryReceitaRecorrenteRepository();
+            var service = CriarService(repository, new FakeReceitaService());
+            var request = Request(valor: 2000m);
+            request.DataInicio = DateTime.Today.AddMonths(7).Date;
+            request.DataRecebimento = request.DataInicio.AddDays(4);
+            await service.CriarAsync(request);
+
+            var item = (await service.ObterProjecaoReservaAsync()).Itens.Single();
+
+            TestAssert.Equal(0m, item.ValorSeisMeses, "A recurrence starting after six months should not contribute to the six-month total");
+            TestAssert.Equal(10000m, item.ValorDozeMeses, "A recurrence starting in R+7 should count five months in the twelve-month window");
+        }
+
+        public static async Task StartsAfterTwelveMonthHorizonIsNotProjected()
+        {
+            var repository = new InMemoryReceitaRecorrenteRepository();
+            var service = CriarService(repository, new FakeReceitaService());
+            var request = Request(valor: 2000m);
+            request.DataInicio = DateTime.Today.AddMonths(13).Date;
+            request.DataRecebimento = request.DataInicio.AddDays(4);
+            await service.CriarAsync(request);
+
+            var projection = await service.ObterProjecaoReservaAsync();
+
+            TestAssert.Equal(0, projection.Itens.Count, "A recurrence starting after twelve months should be outside the projection");
+        }
+
+        public static async Task EndsInsideProjectionWindowCountsOnlyUntilEndMonth()
+        {
+            var repository = new InMemoryReceitaRecorrenteRepository();
+            var service = CriarService(repository, new FakeReceitaService());
+            var request = Request(valor: 2000m);
+            request.DataInicio = DateTime.Today.AddMonths(-2).Date;
+            request.DataTermino = DateTime.Today.AddMonths(2).Date;
+            request.DataRecebimento = request.DataInicio.AddDays(4);
+            await service.CriarAsync(request);
+
+            var item = (await service.ObterProjecaoReservaAsync()).Itens.Single();
+
+            TestAssert.Equal(6000m, item.ValorSeisMeses, "A recurrence ending in R+2 should count three months in the six-month window");
+            TestAssert.Equal(6000m, item.ValorDozeMeses, "A recurrence ending in R+2 should count three months in the twelve-month window");
         }
 
         public static async Task ExcludesReserveBasesEndedBeforeToday()
