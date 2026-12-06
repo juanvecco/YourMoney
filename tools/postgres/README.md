@@ -60,6 +60,13 @@ For links between Pluggy accounts and manual accounts, apply
 `tbPluggyAccountLink`. The script adds the mapping table and account ownership
 constraint; it does not change existing transactions.
 
+For Asaas recurring billing, apply `add-asaas-billing.sql` after a verified
+backup and before enabling a complete billing configuration. While billing is
+disabled or incomplete, the API returns an unavailable state without querying
+the billing tables. Keep checkout disabled until the commercial price, sandbox
+flow, callback URLs, and server-side Asaas credentials have been reviewed. Do
+not apply the SQL Server EF migration to PostgreSQL.
+
 Pluggy credentials encrypted with the Windows DPAPI key ring cannot be decrypted
 by a new Linux key ring. Re-enter them through the existing authenticated UI
 after publication. The original notebook and its key ring must remain available

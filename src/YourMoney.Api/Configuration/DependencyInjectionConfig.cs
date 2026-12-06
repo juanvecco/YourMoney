@@ -58,6 +58,12 @@ namespace YourMoney.Api.Configuration
             services.AddScoped<ExternalAccountLinkService>();
             services.AddScoped<FunnelEventService>();
             services.AddHostedService<FunnelRetentionService>();
+            services.AddHttpClient("AsaasBilling", client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(20);
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("YourMoney/1.0");
+            });
+            services.AddScoped<AsaasCheckoutService>();
             return services;
         }
     }

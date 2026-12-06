@@ -7,6 +7,7 @@ using Microsoft.IdentityModel.Tokens;
 using YourMoney.Api.Extensions;
 using YourMoney.Infrastructure.Data;
 using YourMoney.Api.Services;
+using YourMoney.Api.Configuration;
 
 namespace YourMoney.Api.Configuration
 {
@@ -16,6 +17,7 @@ namespace YourMoney.Api.Configuration
 
         public static IServiceCollection AddIdentityConfiguration(this IServiceCollection services, IConfiguration configuration)
         {
+            services.Configure<AsaasBillingOptions>(configuration.GetSection(AsaasBillingOptions.SectionName));
             services.AddDbContext<ApplicationDbContext>(options =>
                 DatabaseProviderConfig.Configure(options, configuration, "IdentityConnection"));
 
