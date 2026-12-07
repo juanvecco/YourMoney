@@ -59,6 +59,14 @@ namespace YourMoney.Infrastructure.Configurations
 
             builder.HasIndex(r => r.IdContaFinanceira)
                 .HasDatabaseName("IX_Receita_IdContaFinanceira");
+
+            builder.Property(r => r.IdCategoria).IsRequired(false);
+            builder.HasOne(r => r.Categoria)
+                .WithMany()
+                .HasForeignKey(r => r.IdCategoria)
+                .OnDelete(DeleteBehavior.SetNull);
+            builder.Navigation(r => r.Categoria).AutoInclude();
+            builder.HasIndex(r => r.IdCategoria).HasDatabaseName("IX_Receita_IdCategoria");
         }
     }
 }

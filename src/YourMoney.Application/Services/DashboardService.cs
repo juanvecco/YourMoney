@@ -149,18 +149,22 @@ namespace YourMoney.Application.Services
             if (receitas.Count == 0)
                 return new List<CategoriaResumoDTO>();
 
-            // Receita não tem CategoriaId no modelo atual. Informar um total explicitamente
-            // sem categoria evita inventar uma classificação ou retornar DTOs vazios por lançamento.
-            return new List<CategoriaResumoDTO>
-            {
-                new()
+            var categorias = await _categoriaRepository.GetAllAsync(_currentUserService.UserId);
+            var categoriasPorId = categorias.ToDictionary(categoria => categoria.Id);
+            return receitas
+                .GroupBy(receita => receita.IdCategoria)
+                .Select(grupo => new CategoriaResumoDTO
                 {
-                    CategoriaId = Guid.Empty,
-                    NomeCategoria = "Sem categoria",
-                    Total = receitas.Sum(receita => receita.Valor),
+                    CategoriaId = grupo.Key ?? Guid.Empty,
+                    NomeCategoria = grupo.Key.HasValue && categoriasPorId.TryGetValue(grupo.Key.Value, out var categoria)
+                        ? categoria.Descricao
+                        : "Sem categoria",
+                    Total = grupo.Sum(receita => receita.Valor),
                     Cor = "#28a745"
-                }
-            };
+                })
+                .OrderByDescending(item => item.Total)
+                .ThenBy(item => item.NomeCategoria, StringComparer.OrdinalIgnoreCase)
+                .ToList();
         }
     }
 }

@@ -268,6 +268,9 @@ namespace YourMoney.Application.Services
                 throw new ArgumentException("Conta Financeira não encontrada.");
             if (!await _categoriaRepository.ExisteAsync(request.IdCategoria, usuarioId))
                 throw new ArgumentException("Categoria não encontrada.");
+            var categoria = await _categoriaRepository.GetByIdAsync(request.IdCategoria, usuarioId);
+            if (categoria is null || categoria.TipoMovimentacao != TipoMovimentacaoCategoria.Despesa)
+                throw new ArgumentException("Categoria não encontrada.");
         }
 
         private async Task ValidarCriacaoDespesaAsync(CriarDespesaRequest request)
@@ -291,6 +294,9 @@ namespace YourMoney.Application.Services
             if (!await _contaFinanceiraRepository.ExisteAsync(request.IdContaFinanceira, usuarioId))
                 throw new ArgumentException("Conta Financeira não encontrada.");
             if (!await _categoriaRepository.ExisteAsync(request.IdCategoria, usuarioId))
+                throw new ArgumentException("Categoria não encontrada.");
+            var categoria = await _categoriaRepository.GetByIdAsync(request.IdCategoria, usuarioId);
+            if (categoria is null || categoria.TipoMovimentacao != TipoMovimentacaoCategoria.Despesa)
                 throw new ArgumentException("Categoria não encontrada.");
         }
 

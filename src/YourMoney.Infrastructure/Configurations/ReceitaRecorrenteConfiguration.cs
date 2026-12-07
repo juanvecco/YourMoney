@@ -37,6 +37,14 @@ namespace YourMoney.Infrastructure.Configurations
                 .HasForeignKey(o => o.ReceitaRecorrenteId)
                 .OnDelete(DeleteBehavior.Cascade);
 
+            builder.Property(r => r.IdCategoria).IsRequired(false);
+            builder.HasOne(r => r.Categoria)
+                .WithMany()
+                .HasForeignKey(r => r.IdCategoria)
+                .OnDelete(DeleteBehavior.SetNull);
+            builder.Navigation(r => r.Categoria).AutoInclude();
+            builder.HasIndex(r => r.IdCategoria).HasDatabaseName("IX_ReceitaRecorrente_IdCategoria");
+
             builder.HasIndex(r => new { r.UsuarioId, r.Ativa })
                 .HasDatabaseName("IX_ReceitaRecorrente_UsuarioId_Ativa");
 

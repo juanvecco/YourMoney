@@ -9,6 +9,7 @@ namespace YourMoney.Application.DTOs
         public string? Natureza { get; set; }
         public Guid? DespesaVinculadaId { get; set; }
         public Guid? IdContaFinanceira { get; set; }
+        public Guid? IdCategoria { get; set; }
     }
 
     public class CriarReceitaResponse
@@ -25,5 +26,8 @@ namespace YourMoney.Application.DTOs
         public decimal ValorAbatidoEmDespesa { get; set; }
         public Guid? IdContaFinanceira { get; set; }
         public string? ContaDescricao { get; set; }
+        public Guid? IdCategoria { get; set; }
+        public string? CategoriaDescricao { get; set; }
+        public string? CategoriaIcone { get; set; }
     }
 }

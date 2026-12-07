@@ -31,6 +31,7 @@ namespace YourMoney.Infrastructure.Repositories
         {
             return _context.ReceitasRecorrentes
                 .Include(r => r.ContaFinanceira)
+                .Include(r => r.Categoria)
                 .FirstOrDefaultAsync(r => r.Id == id && r.UsuarioId == usuarioId);
         }
 
@@ -38,6 +39,7 @@ namespace YourMoney.Infrastructure.Repositories
         {
             var query = _context.ReceitasRecorrentes
                 .Include(r => r.ContaFinanceira)
+                .Include(r => r.Categoria)
                 .Where(r => r.UsuarioId == usuarioId);
 
             if (ativas.HasValue)

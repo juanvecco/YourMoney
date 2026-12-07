@@ -65,5 +65,23 @@ namespace YourMoney.Tests.Application
                 () => service.CriarDespesaAsync(DespesaTestFixtures.CriarRequest()),
                 "Create expense should reject category not owned by current user");
         }
+
+        public static async Task RejectsRevenueCategory()
+        {
+            var categorias = DespesaTestFixtures.CategoriasPadrao();
+            var revenue = new YourMoney.Domain.Entities.Categoria(
+                "Benefício",
+                YourMoney.Domain.Enums.TipoTransacao.Receita,
+                YourMoney.Domain.Enums.TipoMovimentacaoCategoria.Receita,
+                "outros");
+            revenue.DefinirUsuario("test-user");
+            typeof(YourMoney.Domain.Entities.Categoria).GetProperty(nameof(YourMoney.Domain.Entities.Categoria.Id))!.SetValue(revenue, Guid.NewGuid());
+            categorias.Add(revenue);
+            var service = DespesaTestFixtures.CreateService(categoriaRepository: new CategoriaRepositoryStub(true, categorias));
+
+            await TestAssert.ThrowsAsync<ArgumentException>(
+                () => service.CriarDespesaAsync(DespesaTestFixtures.CriarRequest(idCategoria: revenue.Id)),
+                "Expense creation must reject a category marked as revenue");
+        }
     }
 }

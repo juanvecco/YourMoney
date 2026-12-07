@@ -1,6 +1,9 @@
 using YourMoney.Application.Interfaces;
 using YourMoney.Domain.Entities;
 using YourMoney.Domain.Repositories;
+using YourMoney.Application.Exceptions;
+using System.Globalization;
+using System.Text;
 
 namespace YourMoney.Application.Services
 {
@@ -30,14 +33,14 @@ namespace YourMoney.Application.Services
 
         public async Task AdicionarAsync(Categoria categoria)
         {
-            await ValidarCategoriaPaiAsync(categoria.CategoriaPaiId);
+            await ValidarCategoriaAsync(categoria);
             categoria.DefinirUsuario(_currentUserService.UserId);
             await _categoriaRepository.AdicionarAsync(categoria);
         }
 
         public async Task AtualizarAsync(Categoria categoria)
         {
-            await ValidarCategoriaPaiAsync(categoria.CategoriaPaiId, categoria.Id);
+            await ValidarCategoriaAsync(categoria, categoria.Id);
             categoria.DefinirUsuario(_currentUserService.UserId);
             await _categoriaRepository.AtualizarAsync(categoria);
         }
@@ -51,16 +54,38 @@ namespace YourMoney.Application.Services
             await _categoriaRepository.RemoverAsync(id, _currentUserService.UserId);
         }
 
-        private async Task ValidarCategoriaPaiAsync(Guid? categoriaPaiId, Guid? categoriaId = null)
+        private async Task ValidarCategoriaAsync(Categoria categoria, Guid? categoriaId = null)
         {
-            if (!categoriaPaiId.HasValue)
-                return;
+            var categorias = await _categoriaRepository.GetAllAsync(_currentUserService.UserId);
 
-            if (categoriaId.HasValue && categoriaPaiId.Value == categoriaId.Value)
-                throw new InvalidOperationException("Categoria não pode ser pai dela mesma.");
+            if (categoria.CategoriaPaiId.HasValue)
+            {
+                if (categoriaId.HasValue && categoria.CategoriaPaiId.Value == categoriaId.Value)
+                    throw new InvalidOperationException("Categoria não pode ser pai dela mesma.");
 
-            if (!await _categoriaRepository.ExisteAsync(categoriaPaiId.Value, _currentUserService.UserId))
-                throw new InvalidOperationException("Categoria pai não encontrada.");
+                var pai = categorias.FirstOrDefault(item => item.Id == categoria.CategoriaPaiId.Value);
+                if (pai is null)
+                    throw new InvalidOperationException("Categoria pai não encontrada.");
+                if (pai.TipoMovimentacao != categoria.TipoMovimentacao)
+                    throw new InvalidOperationException("A categoria pai precisa ser do mesmo tipo de movimentação.");
+            }
+
+            var nome = Normalizar(categoria.Descricao);
+            var duplicada = categorias.Any(item => item.Id != categoriaId
+                && item.TipoMovimentacao == categoria.TipoMovimentacao
+                && item.CategoriaPaiId == categoria.CategoriaPaiId
+                && Normalizar(item.Descricao) == nome);
+            if (duplicada)
+                throw new CategoriaDuplicadaException();
+        }
+
+        private static string Normalizar(string descricao)
+        {
+            var decomposed = (descricao ?? string.Empty).Normalize(NormalizationForm.FormD);
+            var semAcentos = new string(decomposed
+                .Where(caractere => CharUnicodeInfo.GetUnicodeCategory(caractere) != UnicodeCategory.NonSpacingMark)
+                .ToArray());
+            return string.Concat(semAcentos.Where(char.IsLetterOrDigit)).ToLowerInvariant();
         }
     }
 }

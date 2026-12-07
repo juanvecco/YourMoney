@@ -11,6 +11,7 @@ namespace YourMoney.Application.DTOs
         public DateTime DataRecebimento { get; set; }
         public DateTime DataInicio { get; set; }
         public DateTime? DataTermino { get; set; }
+        public Guid? IdCategoria { get; set; }
     }
 
     public class ReceitaRecorrenteResponse
@@ -27,6 +28,9 @@ namespace YourMoney.Application.DTOs
         public DateTime DataInicio { get; set; }
         public DateTime? DataTermino { get; set; }
         public bool Ativa { get; set; }
+        public Guid? IdCategoria { get; set; }
+        public string? CategoriaDescricao { get; set; }
+        public string? CategoriaIcone { get; set; }
     }
 
     public class ListarReceitasRecorrentesResponse

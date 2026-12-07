@@ -12,17 +12,20 @@ namespace YourMoney.Application.Services
         private readonly IDespesaRepository _despesaRepository;
         private readonly IContaFinanceiraRepository _contaRepository;
         private readonly ICurrentUserService _currentUserService;
+        private readonly ICategoriaRepository? _categoriaRepository;
 
         public ReceitaService(
             IReceitaRepository receitaRepository,
             IDespesaRepository despesaRepository,
             IContaFinanceiraRepository contaRepository,
-            ICurrentUserService currentUserService)
+            ICurrentUserService currentUserService,
+            ICategoriaRepository? categoriaRepository = null)
         {
             _receitaRepository = receitaRepository;
             _despesaRepository = despesaRepository;
             _contaRepository = contaRepository;
             _currentUserService = currentUserService;
+            _categoriaRepository = categoriaRepository;
         }
 
         public async Task AdicionarReceitaAsync(Receita receita)
@@ -31,8 +34,10 @@ namespace YourMoney.Application.Services
                 throw new ArgumentException("O valor da receita deve ser maior que zero.");
 
             var usuarioId = _currentUserService.UserId;
+            var categoria = await ValidarCategoriaAsync(receita.IdCategoria, usuarioId);
             await ValidarNaturezaAsync(receita.Natureza, receita.DespesaVinculadaId, receita.Valor, usuarioId, receita.Id);
             await ValidarContaAsync(receita.IdContaFinanceira, usuarioId);
+            receita.AtualizarCategoria(receita.IdCategoria, categoria);
             receita.DefinirUsuario(usuarioId);
             await _receitaRepository.AdicionarAsync(receita);
         }
@@ -46,6 +51,7 @@ namespace YourMoney.Application.Services
             var valor = decimal.Round(request.Valor, 2, MidpointRounding.AwayFromZero);
             await ValidarNaturezaAsync(natureza, request.DespesaVinculadaId, valor, usuarioId);
             await ValidarContaAsync(request.IdContaFinanceira, usuarioId);
+            var categoria = await ValidarCategoriaAsync(request.IdCategoria, usuarioId);
 
             var receita = new Receita(
                 request.Descricao!,
@@ -56,6 +62,7 @@ namespace YourMoney.Application.Services
                 natureza,
                 request.DespesaVinculadaId,
                 request.IdContaFinanceira);
+            receita.AtualizarCategoria(request.IdCategoria, categoria);
 
             await _receitaRepository.AdicionarAsync(receita);
 
@@ -88,6 +95,8 @@ namespace YourMoney.Application.Services
 
             await ValidarNaturezaAsync(receita.Natureza, receita.DespesaVinculadaId, receita.Valor, _currentUserService.UserId, receita.Id);
             await ValidarContaAsync(receita.IdContaFinanceira, _currentUserService.UserId);
+            var categoria = await ValidarCategoriaAsync(receita.IdCategoria, _currentUserService.UserId);
+            receita.AtualizarCategoria(receita.IdCategoria, categoria);
             receita.DefinirUsuario(_currentUserService.UserId);
             await _receitaRepository.AtualizarAsync(receita);
         }
@@ -105,6 +114,7 @@ namespace YourMoney.Application.Services
 
             await ValidarNaturezaAsync(natureza, dto.DespesaVinculadaId, valor, _currentUserService.UserId, id);
             await ValidarContaAsync(dto.IdContaFinanceira, _currentUserService.UserId);
+            var categoria = await ValidarCategoriaAsync(dto.IdCategoria, _currentUserService.UserId);
 
             receita.AtualizarDescricao(dto.Descricao ?? string.Empty);
             receita.AtualizarValor(valor);
@@ -113,6 +123,7 @@ namespace YourMoney.Application.Services
                 receita.AtualizarMesReferencia(dto.MesReferencia.Value);
             receita.AtualizarNatureza(natureza, dto.DespesaVinculadaId);
             receita.AtualizarContaFinanceira(dto.IdContaFinanceira);
+            receita.AtualizarCategoria(dto.IdCategoria, categoria);
 
             await _receitaRepository.AtualizarAsync(receita);
             return MapearReceita(receita);
@@ -175,6 +186,18 @@ namespace YourMoney.Application.Services
                 throw new ArgumentException("Conta Financeira não encontrada.");
         }
 
+        private async Task<Categoria?> ValidarCategoriaAsync(Guid? idCategoria, string usuarioId)
+        {
+            if (!idCategoria.HasValue) return null;
+            if (idCategoria.Value == Guid.Empty || _categoriaRepository is null)
+                throw new ArgumentException("Categoria de receita não encontrada.");
+
+            var categoria = await _categoriaRepository.GetByIdAsync(idCategoria.Value, usuarioId);
+            if (categoria is null || categoria.TipoMovimentacao != TipoMovimentacaoCategoria.Receita)
+                throw new ArgumentException("Categoria de receita não encontrada.");
+            return categoria;
+        }
+
         private static void ValidarCriacao(CriarReceitaRequest request)
         {
             if (request == null)
@@ -219,7 +242,10 @@ namespace YourMoney.Application.Services
                 DespesaVinculadaDescricao = dto.DespesaVinculadaDescricao,
                 ValorAbatidoEmDespesa = dto.ValorAbatidoEmDespesa,
                 IdContaFinanceira = dto.IdContaFinanceira,
-                ContaDescricao = dto.ContaDescricao
+                ContaDescricao = dto.ContaDescricao,
+                IdCategoria = dto.IdCategoria,
+                CategoriaDescricao = dto.CategoriaDescricao,
+                CategoriaIcone = dto.CategoriaIcone
             };
         }
 
@@ -239,7 +265,10 @@ namespace YourMoney.Application.Services
                 DespesaVinculadaDescricao = receita.DespesaVinculada?.Descricao,
                 ValorAbatidoEmDespesa = receita.Natureza == NaturezaReceita.Reembolso ? receita.Valor : 0m,
                 IdContaFinanceira = receita.IdContaFinanceira,
-                ContaDescricao = receita.ContaFinanceira?.Descricao
+                ContaDescricao = receita.ContaFinanceira?.Descricao,
+                IdCategoria = receita.IdCategoria,
+                CategoriaDescricao = receita.Categoria?.Descricao,
+                CategoriaIcone = receita.Categoria?.Icone
             };
         }
     }

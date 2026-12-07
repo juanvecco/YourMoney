@@ -11,6 +11,8 @@ namespace YourMoney.Domain.Entities
         public DateTime Data { get; private set; }
         public DateTime? MesReferencia { get; private set; }
         public NaturezaReceita Natureza { get; private set; } = NaturezaReceita.RendaDisponivel;
+        public Guid? IdCategoria { get; private set; }
+        public virtual Categoria? Categoria { get; private set; }
         public Guid? IdContaFinanceira { get; private set; }
         public virtual ContaFinanceira? ContaFinanceira { get; private set; }
         public Guid? DespesaVinculadaId { get; private set; }
@@ -128,6 +130,17 @@ namespace YourMoney.Domain.Entities
                 throw new ArgumentException("Conta Financeira é inválida.", nameof(idContaFinanceira));
 
             IdContaFinanceira = idContaFinanceira;
+        }
+
+        public void AtualizarCategoria(Guid? idCategoria, Categoria? categoria = null)
+        {
+            if (idCategoria == Guid.Empty)
+                throw new ArgumentException("Categoria é inválida.", nameof(idCategoria));
+            if (categoria is not null && categoria.Id != idCategoria)
+                throw new ArgumentException("A categoria informada não corresponde ao identificador.", nameof(categoria));
+
+            IdCategoria = idCategoria;
+            Categoria = categoria;
         }
 
         public bool ConsideraNasMetas => Natureza == NaturezaReceita.RendaDisponivel;

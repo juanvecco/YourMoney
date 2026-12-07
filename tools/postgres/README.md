@@ -73,3 +73,14 @@ after publication. The original notebook and its key ring must remain available
 until that re-entry is complete.
 
 See [DEPLOYMENT.md](DEPLOYMENT.md) for the external hosting procedure.
+
+For custom expense and revenue categories, review `add-category-movement-type-and-icon.sql`
+and apply it after a verified backup, before deploying the category API. It adds
+an explicit movement type and a preset icon key; existing categories receive
+the compatible defaults Despesa and Outros. Do not apply the SQL Server EF
+migration or run `database update` against PostgreSQL.
+
+After the category type/icon change, apply `add-revenue-category-references.sql`
+after another verified backup and before deploying the API that saves optional
+categories on revenues and recurring revenues. It adds nullable foreign keys
+with `ON DELETE SET NULL`; all existing financial records remain uncategorized.

@@ -242,10 +242,15 @@ namespace YourMoney.Application.Services
 
             if (tipo.CategoriaPaiId.HasValue)
                 throw new ArgumentException("Tipo deve ser uma categoria raiz.");
+            if (tipo.TipoMovimentacao != TipoMovimentacaoCategoria.Despesa)
+                throw new ArgumentException("Tipo deve ser uma categoria de despesa.");
             if (tipo.TipoTransacao != TipoTransacao.Despesa && tipo.TipoTransacao != TipoTransacao.Receita)
                 throw new ArgumentException("Tipo deve ser uma categoria de despesa.");
             if (natureza.CategoriaPaiId != tipo.Id)
                 throw new ArgumentException("Natureza deve pertencer ao tipo informado.");
+            if (natureza.TipoMovimentacao != TipoMovimentacaoCategoria.Despesa
+                || categoria.TipoMovimentacao != TipoMovimentacaoCategoria.Despesa)
+                throw new ArgumentException("Categoria deve ser do tipo despesa.");
 
             var idsDescendentes = ObterCategoriaEDescendentes(categorias, natureza.Id);
             if (!idsDescendentes.Contains(categoria.Id))

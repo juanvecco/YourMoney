@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using YourMoney.Application.DTOs;
+using YourMoney.Application.Exceptions;
 using YourMoney.Application.Interfaces;
 using YourMoney.Domain.Entities;
 using YourMoney.Domain.Enums;
@@ -35,13 +36,17 @@ namespace YourMoney.Api.Controllers
         {
             try
             {
-                var categoria = new Categoria(dto.Descricao, dto.TipoTransacao, dto.CategoriaPaiId);
+                var categoria = new Categoria(dto.Descricao, dto.TipoTransacao, dto.TipoMovimentacao, dto.Icone, dto.CategoriaPaiId);
                 await _categoriaService.AdicionarAsync(categoria);
                 return CreatedAtAction(nameof(ObterCategoria), new { id = categoria.Id }, MapearCategoria(categoria));
             }
             catch (ArgumentException ex)
             {
                 return BadRequest(new { message = ex.Message });
+            }
+            catch (CategoriaDuplicadaException ex)
+            {
+                return Conflict(new { message = ex.Message });
             }
             catch (InvalidOperationException ex)
             {
@@ -186,13 +191,19 @@ namespace YourMoney.Api.Controllers
             try
             {
                 var categoria = await _categoriaService.GetByIdAsync(id);
-                categoria.Atualizar(dto.Descricao, dto.TipoTransacao, dto.CategoriaPaiId);
+                if (dto.TipoMovimentacao != categoria.TipoMovimentacao)
+                    return BadRequest(new { message = "O tipo de movimentação da categoria não pode ser alterado após a criação." });
+                categoria.Atualizar(dto.Descricao, dto.TipoTransacao, dto.TipoMovimentacao, dto.Icone, dto.CategoriaPaiId);
                 await _categoriaService.AtualizarAsync(categoria);
                 return Ok(MapearCategoria(categoria));
             }
             catch (ArgumentException ex)
             {
                 return BadRequest(new { message = ex.Message });
+            }
+            catch (CategoriaDuplicadaException ex)
+            {
+                return Conflict(new { message = ex.Message });
             }
             catch (InvalidOperationException ex)
             {
@@ -207,7 +218,9 @@ namespace YourMoney.Api.Controllers
                 Id = categoria.Id,
                 Descricao = categoria.Descricao,
                 TipoTransacao = categoria.TipoTransacao,
-                CategoriaPaiId = categoria.CategoriaPaiId
+                CategoriaPaiId = categoria.CategoriaPaiId,
+                TipoMovimentacao = categoria.TipoMovimentacao,
+                Icone = categoria.Icone
             };
         }
 

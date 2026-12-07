@@ -138,6 +138,18 @@ namespace YourMoney.Infrastructure.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<string>("Icone")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .HasDefaultValue("outros");
+
+                    b.Property<int>("TipoMovimentacao")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
                     b.Property<int>("TipoTransacao")
                         .HasColumnType("int");
 
@@ -1116,6 +1128,9 @@ namespace YourMoney.Infrastructure.Migrations
                     b.Property<Guid?>("DespesaVinculadaId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("IdCategoria")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid?>("IdContaFinanceira")
                         .HasColumnType("uniqueidentifier");
 
@@ -1142,6 +1157,9 @@ namespace YourMoney.Infrastructure.Migrations
 
                     b.HasIndex("DespesaVinculadaId")
                         .HasDatabaseName("IX_Receita_DespesaVinculadaId");
+
+                    b.HasIndex("IdCategoria")
+                        .HasDatabaseName("IX_Receita_IdCategoria");
 
                     b.HasIndex("IdContaFinanceira")
                         .HasDatabaseName("IX_Receita_IdContaFinanceira");
@@ -1189,6 +1207,9 @@ namespace YourMoney.Infrastructure.Migrations
                     b.Property<bool>("EhSalario")
                         .HasColumnType("bit");
 
+                    b.Property<Guid?>("IdCategoria")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid>("IdContaFinanceira")
                         .HasColumnType("uniqueidentifier");
 
@@ -1206,6 +1227,9 @@ namespace YourMoney.Infrastructure.Migrations
                         .HasColumnType("decimal(18,2)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("IdCategoria")
+                        .HasDatabaseName("IX_ReceitaRecorrente_IdCategoria");
 
                     b.HasIndex("IdContaFinanceira");
 
@@ -1558,10 +1582,17 @@ namespace YourMoney.Infrastructure.Migrations
                         .HasForeignKey("DespesaVinculadaId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("YourMoney.Domain.Entities.Categoria", "Categoria")
+                        .WithMany()
+                        .HasForeignKey("IdCategoria")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("YourMoney.Domain.Entities.ContaFinanceira", "ContaFinanceira")
                         .WithMany()
                         .HasForeignKey("IdContaFinanceira")
                         .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Categoria");
 
                     b.Navigation("ContaFinanceira");
 
@@ -1570,11 +1601,18 @@ namespace YourMoney.Infrastructure.Migrations
 
             modelBuilder.Entity("YourMoney.Domain.Entities.ReceitaRecorrente", b =>
                 {
+                    b.HasOne("YourMoney.Domain.Entities.Categoria", "Categoria")
+                        .WithMany()
+                        .HasForeignKey("IdCategoria")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("YourMoney.Domain.Entities.ContaFinanceira", "ContaFinanceira")
                         .WithMany()
                         .HasForeignKey("IdContaFinanceira")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("Categoria");
 
                     b.Navigation("ContaFinanceira");
                 });

@@ -19,6 +19,7 @@ namespace YourMoney.Infrastructure.Repositories
         {
             return await _context.Receitas
                 .Include(r => r.DespesaVinculada)
+                .Include(r => r.Categoria)
                 .FirstOrDefaultAsync(r => r.Id == id);
         }
 

@@ -9,6 +9,8 @@ namespace YourMoney.Domain.Entities
         public Guid IdContaFinanceira { get; private set; }
         public virtual ContaFinanceira? ContaFinanceira { get; private set; }
         public NaturezaReceita Natureza { get; private set; }
+        public Guid? IdCategoria { get; private set; }
+        public virtual Categoria? Categoria { get; private set; }
         public bool EhSalario { get; private set; }
         public bool ConsideraReservaEmergencia { get; private set; }
         public int DiaRecebimento { get; private set; }
@@ -112,6 +114,18 @@ namespace YourMoney.Domain.Entities
             var inicio = NormalizarMesReferencia(DataInicio);
             var termino = DataTermino.HasValue ? NormalizarMesReferencia(DataTermino.Value) : (DateTime?)null;
             return Ativa && mes >= inicio && (!termino.HasValue || mes <= termino.Value);
+        }
+
+        public void AtualizarCategoria(Guid? idCategoria, Categoria? categoria = null)
+        {
+            if (idCategoria == Guid.Empty)
+                throw new ArgumentException("Categoria é inválida.", nameof(idCategoria));
+            if (categoria is not null && categoria.Id != idCategoria)
+                throw new ArgumentException("A categoria informada não corresponde ao identificador.", nameof(categoria));
+
+            IdCategoria = idCategoria;
+            Categoria = categoria;
+            AtualizadoEm = DateTime.UtcNow;
         }
 
         public bool EstaElegivelParaReserva(DateTime mesReferencia)

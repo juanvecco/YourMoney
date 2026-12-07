@@ -12,22 +12,26 @@ namespace YourMoney.Application.Services
         private readonly IReceitaService _receitaService;
         private readonly IContaFinanceiraRepository _contaRepository;
         private readonly ICurrentUserService _currentUserService;
+        private readonly ICategoriaRepository? _categoriaRepository;
 
         public ReceitaRecorrenteService(
             IReceitaRecorrenteRepository recorrenteRepository,
             IReceitaService receitaService,
             IContaFinanceiraRepository contaRepository,
-            ICurrentUserService currentUserService)
+            ICurrentUserService currentUserService,
+            ICategoriaRepository? categoriaRepository = null)
         {
             _recorrenteRepository = recorrenteRepository;
             _receitaService = receitaService;
             _contaRepository = contaRepository;
             _currentUserService = currentUserService;
+            _categoriaRepository = categoriaRepository;
         }
 
         public async Task<ReceitaRecorrenteResponse> CriarAsync(ReceitaRecorrenteRequest request)
         {
             var natureza = await ValidarRequestAsync(request);
+            var categoria = await ValidarCategoriaAsync(request.IdCategoria);
             var recorrencia = new ReceitaRecorrente(
                 request.Descricao!,
                 request.ValorPrevisto,
@@ -39,6 +43,7 @@ namespace YourMoney.Application.Services
                 request.DataInicio,
                 request.DataTermino,
                 _currentUserService.UserId);
+            recorrencia.AtualizarCategoria(request.IdCategoria, categoria);
 
             await _recorrenteRepository.AdicionarAsync(recorrencia);
             return await MapearRecorrenciaAsync(recorrencia);
@@ -61,6 +66,7 @@ namespace YourMoney.Application.Services
         public async Task<ReceitaRecorrenteResponse> AtualizarAsync(Guid id, ReceitaRecorrenteRequest request)
         {
             var natureza = await ValidarRequestAsync(request);
+            var categoria = await ValidarCategoriaAsync(request.IdCategoria);
             var recorrencia = await ObterRecorrenciaAsync(id);
             recorrencia.Atualizar(
                 request.Descricao!,
@@ -72,6 +78,7 @@ namespace YourMoney.Application.Services
                 request.DataRecebimento,
                 request.DataInicio,
                 request.DataTermino);
+            recorrencia.AtualizarCategoria(request.IdCategoria, categoria);
 
             await _recorrenteRepository.AtualizarAsync(recorrencia);
             return await MapearRecorrenciaAsync(recorrencia);
@@ -146,7 +153,8 @@ namespace YourMoney.Application.Services
                 Data = data,
                 MesReferencia = ocorrencia.MesReferencia,
                 Natureza = natureza.ToString(),
-                IdContaFinanceira = idConta
+                IdContaFinanceira = idConta,
+                IdCategoria = recorrencia.IdCategoria
             });
 
             receita.ContaDescricao = conta.Descricao;
@@ -243,6 +251,18 @@ namespace YourMoney.Application.Services
             return natureza;
         }
 
+        private async Task<Categoria?> ValidarCategoriaAsync(Guid? idCategoria)
+        {
+            if (!idCategoria.HasValue) return null;
+            if (idCategoria.Value == Guid.Empty || _categoriaRepository is null)
+                throw new ArgumentException("Categoria de receita não encontrada.");
+
+            var categoria = await _categoriaRepository.GetByIdAsync(idCategoria.Value, _currentUserService.UserId);
+            if (categoria is null || categoria.TipoMovimentacao != TipoMovimentacaoCategoria.Receita)
+                throw new ArgumentException("Categoria de receita não encontrada.");
+            return categoria;
+        }
+
         private async Task<ContaFinanceira> ValidarDadosConfirmacaoAsync(
             string descricao,
             decimal valor,
@@ -298,7 +318,10 @@ namespace YourMoney.Application.Services
                 DiaRecebimento = recorrencia.DiaRecebimento,
                 DataInicio = recorrencia.DataInicio,
                 DataTermino = recorrencia.DataTermino,
-                Ativa = recorrencia.Ativa
+                Ativa = recorrencia.Ativa,
+                IdCategoria = recorrencia.IdCategoria,
+                CategoriaDescricao = recorrencia.Categoria?.Descricao,
+                CategoriaIcone = recorrencia.Categoria?.Icone
             };
         }
 
