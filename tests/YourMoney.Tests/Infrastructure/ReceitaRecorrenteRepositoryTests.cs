@@ -31,6 +31,8 @@ namespace YourMoney.Tests.Infrastructure
             TestAssert.True(source.Contains("o.UsuarioId == usuarioId"), "Occurrence queries should filter authenticated owner");
             TestAssert.True(source.Contains("r.ConsideraReservaEmergencia"), "Projection query should include only marked bases");
             TestAssert.True(source.Contains("r.Ativa"), "Monthly and projection reads should include only active recurrences");
+            TestAssert.True(source.Contains("ListarElegiveisParaProjecaoReservaAsync"), "Projection query should be separate from monthly eligibility");
+            TestAssert.True(source.Contains("r.DataTermino.Value >= data"), "Projection query should exclude recurrences that have ended");
             TestAssert.True(source.Contains("MesReferencia == mes"), "Occurrence reads should normalize selected month");
             return Task.CompletedTask;
         }

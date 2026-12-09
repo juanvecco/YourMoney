@@ -19,6 +19,16 @@ namespace YourMoney.Infrastructure.Configurations
             builder.Property(c => c.TipoTransacao)
                 .IsRequired(true); // Ajustado conforme o banco
 
+            builder.Property(c => c.TipoMovimentacao)
+                .HasConversion<int>()
+                .HasDefaultValue(YourMoney.Domain.Enums.TipoMovimentacaoCategoria.Despesa)
+                .IsRequired();
+
+            builder.Property(c => c.Icone)
+                .HasMaxLength(32)
+                .HasDefaultValue("outros")
+                .IsRequired();
+
             builder.Property(c => c.CategoriaPaiId)
                 .IsRequired(false); // Autorrelacionamento opcional
 

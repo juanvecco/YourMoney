@@ -87,6 +87,117 @@ namespace YourMoney.Tests.Application
             TestAssert.Equal(2, projection.Itens.Count, "Equal descriptions should remain separate projection rows");
             TestAssert.Equal(30000.06m, projection.Itens[0].ValorSeisMeses, "Six-month projection should use exact decimal multiplication");
             TestAssert.Equal(42000.24m, projection.Itens[1].ValorDozeMeses, "Twelve-month projection should use exact decimal multiplication");
+            TestAssert.True(projection.Itens.All(item => !item.AindaNaoComecou), "Current recurrences should not be marked as future");
+        }
+
+        public static async Task IncludesFutureStartReserveBasesAndMarksStartDate()
+        {
+            var repository = new InMemoryReceitaRecorrenteRepository();
+            var service = CriarService(repository, new FakeReceitaService());
+            var request = Request(valor: 5000m);
+            request.Descricao = "Salário futuro";
+            request.DataInicio = DateTime.Today.AddMonths(2).Date;
+            request.DataRecebimento = request.DataInicio.AddDays(4);
+            await service.CriarAsync(request);
+
+            var projection = await service.ObterProjecaoReservaAsync();
+            var item = projection.Itens.Single();
+
+            TestAssert.Equal(request.DataInicio, item.DataInicio, "Projection should include recurrence start date");
+            TestAssert.True(item.AindaNaoComecou, "Future recurrence should be identified as not started");
+            TestAssert.Equal(20000m, item.ValorSeisMeses, "A recurrence starting two months later should count only four months in the six-month window");
+            TestAssert.Equal(50000m, item.ValorDozeMeses, "A recurrence starting two months later should count only ten months in the twelve-month window");
+        }
+
+        public static async Task StartsNextMonthCountsOnlyMonthsInsideProjectionWindows()
+        {
+            var repository = new InMemoryReceitaRecorrenteRepository();
+            var service = CriarService(repository, new FakeReceitaService());
+            var request = Request(valor: 2000m);
+            request.DataInicio = DateTime.Today.AddMonths(1).Date;
+            request.DataRecebimento = request.DataInicio.AddDays(4);
+            await service.CriarAsync(request);
+
+            var item = (await service.ObterProjecaoReservaAsync()).Itens.Single();
+
+            TestAssert.Equal(10000m, item.ValorSeisMeses, "A recurrence starting next month should count five months in the six-month window");
+            TestAssert.Equal(22000m, item.ValorDozeMeses, "A recurrence starting next month should count eleven months in the twelve-month window");
+        }
+
+        public static async Task StartsAfterSixMonthHorizonCountsOnlyInTwelveMonthWindow()
+        {
+            var repository = new InMemoryReceitaRecorrenteRepository();
+            var service = CriarService(repository, new FakeReceitaService());
+            var request = Request(valor: 2000m);
+            request.DataInicio = DateTime.Today.AddMonths(7).Date;
+            request.DataRecebimento = request.DataInicio.AddDays(4);
+            await service.CriarAsync(request);
+
+            var item = (await service.ObterProjecaoReservaAsync()).Itens.Single();
+
+            TestAssert.Equal(0m, item.ValorSeisMeses, "A recurrence starting after six months should not contribute to the six-month total");
+            TestAssert.Equal(10000m, item.ValorDozeMeses, "A recurrence starting in R+7 should count five months in the twelve-month window");
+        }
+
+        public static async Task StartsAfterTwelveMonthHorizonIsNotProjected()
+        {
+            var repository = new InMemoryReceitaRecorrenteRepository();
+            var service = CriarService(repository, new FakeReceitaService());
+            var request = Request(valor: 2000m);
+            request.DataInicio = DateTime.Today.AddMonths(13).Date;
+            request.DataRecebimento = request.DataInicio.AddDays(4);
+            await service.CriarAsync(request);
+
+            var projection = await service.ObterProjecaoReservaAsync();
+
+            TestAssert.Equal(0, projection.Itens.Count, "A recurrence starting after twelve months should be outside the projection");
+        }
+
+        public static async Task EndsInsideProjectionWindowCountsOnlyUntilEndMonth()
+        {
+            var repository = new InMemoryReceitaRecorrenteRepository();
+            var service = CriarService(repository, new FakeReceitaService());
+            var request = Request(valor: 2000m);
+            request.DataInicio = DateTime.Today.AddMonths(-2).Date;
+            request.DataTermino = DateTime.Today.AddMonths(2).Date;
+            request.DataRecebimento = request.DataInicio.AddDays(4);
+            await service.CriarAsync(request);
+
+            var item = (await service.ObterProjecaoReservaAsync()).Itens.Single();
+
+            TestAssert.Equal(6000m, item.ValorSeisMeses, "A recurrence ending in R+2 should count three months in the six-month window");
+            TestAssert.Equal(6000m, item.ValorDozeMeses, "A recurrence ending in R+2 should count three months in the twelve-month window");
+        }
+
+        public static async Task ExcludesReserveBasesEndedBeforeToday()
+        {
+            var repository = new InMemoryReceitaRecorrenteRepository();
+            var service = CriarService(repository, new FakeReceitaService());
+            var request = Request();
+            request.DataInicio = DateTime.Today.AddMonths(-2).Date;
+            request.DataTermino = DateTime.Today.AddDays(-1).Date;
+            request.DataRecebimento = request.DataInicio.AddDays(4);
+            await service.CriarAsync(request);
+
+            var projection = await service.ObterProjecaoReservaAsync();
+
+            TestAssert.Equal(0, projection.Itens.Count, "A recurrence that ended before today should not be projected");
+        }
+
+        public static async Task ExcludesInactiveAndUnmarkedReserveBases()
+        {
+            var repository = new InMemoryReceitaRecorrenteRepository();
+            var service = CriarService(repository, new FakeReceitaService());
+            var inactive = await service.CriarAsync(Request());
+            await service.DesativarAsync(inactive.Id);
+
+            var unmarkedRequest = Request();
+            unmarkedRequest.ConsideraReservaEmergencia = false;
+            await service.CriarAsync(unmarkedRequest);
+
+            var projection = await service.ObterProjecaoReservaAsync();
+
+            TestAssert.Equal(0, projection.Itens.Count, "Inactive and unmarked recurrences should not be projected");
         }
 
         public static async Task RejectsForeignAccountAndPersistsIndependentFlags()
@@ -177,6 +288,12 @@ namespace YourMoney.Tests.Application
             Task.FromResult(Recorrencias.Where(r => r.UsuarioId == usuarioId && r.EstaElegivelParaMes(mesReferencia)).ToList());
         public Task<List<ReceitaRecorrente>> ListarElegiveisParaReservaAsync(string usuarioId, DateTime mesReferencia) =>
             Task.FromResult(Recorrencias.Where(r => r.UsuarioId == usuarioId && r.EstaElegivelParaReserva(mesReferencia)).ToList());
+        public Task<List<ReceitaRecorrente>> ListarElegiveisParaProjecaoReservaAsync(string usuarioId, DateTime dataReferencia) =>
+            Task.FromResult(Recorrencias.Where(r => r.UsuarioId == usuarioId && r.EstaElegivelParaProjecaoReserva(dataReferencia)).ToList());
+        public Task<List<ReceitaRecorrente>> ListarElegiveisParaInvestimentoAsync(string usuarioId, DateTime mesReferencia) =>
+            Task.FromResult(Recorrencias.Where(r => r.UsuarioId == usuarioId && r.EhSalario && r.Natureza == YourMoney.Domain.Enums.NaturezaReceita.RendaDisponivel && r.EstaElegivelParaMes(mesReferencia)).ToList());
+        public Task<List<ReceitaRecorrente>> ListarReservasSalariaisAtivasAsync(string usuarioId, DateTime mesReferencia) =>
+            Task.FromResult(Recorrencias.Where(r => r.UsuarioId == usuarioId && r.EhSalario && r.Natureza == YourMoney.Domain.Enums.NaturezaReceita.RendaDisponivel && r.EstaElegivelParaReserva(mesReferencia)).ToList());
 
         public Task AdicionarOcorrenciaAsync(ReceitaRecorrenteOcorrencia ocorrencia)
         {

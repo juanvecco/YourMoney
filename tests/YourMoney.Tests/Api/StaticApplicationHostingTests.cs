@@ -43,7 +43,6 @@ namespace YourMoney.Tests.Api
             var source = File.ReadAllText(scriptPath);
 
             var publishCallIndex = source.IndexOf("Publish-AngularToApi", StringComparison.Ordinal);
-            var updateDatabaseCallIndex = source.IndexOf("Update-Database", publishCallIndex + 1, StringComparison.Ordinal);
             var startApiCallIndex = source.IndexOf("Start-Api", publishCallIndex + 1, StringComparison.Ordinal);
             var openFrontendIndex = source.IndexOf("Start-Process \"https://localhost:5001/dashboard\"", StringComparison.Ordinal);
 
@@ -51,28 +50,24 @@ namespace YourMoney.Tests.Api
             TestAssert.True(source.Contains("dist\\yourmoney-app\\browser", StringComparison.Ordinal), "Startup script should use the Angular browser build output");
             TestAssert.True(source.Contains("src\\YourMoney.Api\\wwwroot", StringComparison.Ordinal), "Startup script should publish the Angular build into the API wwwroot");
             TestAssert.True(source.Contains("Copy-Item", StringComparison.Ordinal), "Startup script should copy the fresh Angular build into the hosted static files");
-            TestAssert.True(source.Contains("dotnet ef database update", StringComparison.Ordinal), "Startup script should apply pending EF migrations before opening the hosted frontend");
+            TestAssert.True(!source.Contains("dotnet ef database update", StringComparison.Ordinal), "Startup script must not apply SQL Server migrations automatically");
             TestAssert.True(publishCallIndex >= 0 && publishCallIndex < startApiCallIndex, "Startup script should publish the Angular build before starting the API");
-            TestAssert.True(updateDatabaseCallIndex >= 0 && publishCallIndex < updateDatabaseCallIndex, "Startup script should apply database migrations after publishing the Angular build");
-            TestAssert.True(updateDatabaseCallIndex >= 0 && updateDatabaseCallIndex < startApiCallIndex, "Startup script should apply database migrations before starting or reusing the API");
             TestAssert.True(startApiCallIndex >= 0 && startApiCallIndex < openFrontendIndex, "Startup script should start the API before opening the hosted frontend");
 
             return Task.CompletedTask;
         }
 
-        public static Task StartupScriptStopsOnlyProjectApiBeforeBuildAndMigration()
+        public static Task StartupScriptStopsOnlyProjectApiBeforeBuild()
         {
             var scriptPath = Path.Combine(FindRepositoryRoot(), "abrir-yourmoney.ps1");
             var source = File.ReadAllText(scriptPath);
             var stopCallIndex = source.LastIndexOf("Stop-ExistingApi", StringComparison.Ordinal);
             var publishCallIndex = source.LastIndexOf("Publish-AngularToApi", StringComparison.Ordinal);
-            var updateDatabaseCallIndex = source.LastIndexOf("Update-Database", StringComparison.Ordinal);
 
             TestAssert.True(source.Contains("Get-Process -Name \"YourMoney.Api\"", StringComparison.Ordinal), "Startup script should target only YourMoney.Api processes");
             TestAssert.True(source.Contains("resolvedProcessPath.StartsWith($apiExecutableRoot", StringComparison.Ordinal), "Startup script should verify the API executable belongs to this project");
             TestAssert.True(source.Contains("Stop-Process -Id $process.Id", StringComparison.Ordinal), "Startup script should release locked API assemblies");
             TestAssert.True(stopCallIndex >= 0 && stopCallIndex < publishCallIndex, "Startup script should stop the old API before publishing Angular files");
-            TestAssert.True(stopCallIndex < updateDatabaseCallIndex, "Startup script should stop the old API before EF builds and applies migrations");
 
             return Task.CompletedTask;
         }
@@ -91,7 +86,7 @@ namespace YourMoney.Tests.Api
             return Task.CompletedTask;
         }
 
-        public static Task CorsAllowsLocalDevelopmentOriginsWithoutCredentialSharing()
+        public static Task CorsScopesCredentialSharingToGoogleLinkEndpoints()
         {
             var apiConfigPath = Path.Combine(
                 FindSolutionRoot(),
@@ -102,10 +97,19 @@ namespace YourMoney.Tests.Api
 
             var source = File.ReadAllText(apiConfigPath);
 
-            TestAssert.True(source.Contains("AllowAnyOrigin", StringComparison.Ordinal), "API should accept local development frontend origins");
+            TestAssert.True(source.Contains("WithOrigins", StringComparison.Ordinal)
+                && source.Contains("http://localhost:4200", StringComparison.Ordinal)
+                && source.Contains("http://127.0.0.1:4200", StringComparison.Ordinal),
+                "API should accept only configured local development frontend origins");
             TestAssert.True(source.Contains("AllowAnyHeader", StringComparison.Ordinal), "API should accept Authorization headers from local development origins");
             TestAssert.True(source.Contains("AllowAnyMethod", StringComparison.Ordinal), "API should accept protected REST methods from local development origins");
-            TestAssert.True(!source.Contains("AllowCredentials", StringComparison.Ordinal), "API should not enable credential sharing for bearer-token local origins");
+            var defaultPolicyStart = source.IndexOf("AddDefaultPolicy", StringComparison.Ordinal);
+            var linkPolicyStart = source.IndexOf("AddPolicy(\"GoogleAccountLink\"", StringComparison.Ordinal);
+            var defaultPolicy = source[defaultPolicyStart..linkPolicyStart];
+            var linkPolicy = source[linkPolicyStart..source.IndexOf("});", linkPolicyStart, StringComparison.Ordinal)];
+            TestAssert.True(!defaultPolicy.Contains("AllowCredentials", StringComparison.Ordinal), "Default bearer-token endpoints should not share browser credentials");
+            TestAssert.True(linkPolicy.Contains("AllowCredentials", StringComparison.Ordinal), "Google link endpoints need their short-lived HttpOnly handoff cookies");
+            TestAssert.True(source.Contains("WithOrigins(allowedOrigins)", StringComparison.Ordinal), "Credentialed Google-link CORS must remain limited to configured frontend origins");
 
             return Task.CompletedTask;
         }
@@ -131,13 +135,37 @@ namespace YourMoney.Tests.Api
             var defaultFilesIndex = source.IndexOf("UseDefaultFiles", StringComparison.Ordinal);
             var staticFilesIndex = source.IndexOf("UseStaticFiles", StringComparison.Ordinal);
             var routingIndex = source.IndexOf("UseRouting", StringComparison.Ordinal);
-            var fallbackIndex = source.IndexOf("MapFallbackToFile(\"index.html\")", StringComparison.Ordinal);
+            var fallbackIndex = source.IndexOf("MapFallback(", StringComparison.Ordinal);
 
             TestAssert.True(defaultFilesIndex >= 0, "API should enable default files for the Angular entry point");
             TestAssert.True(staticFilesIndex > defaultFilesIndex, "API should serve static files after default file resolution");
             TestAssert.True(routingIndex > staticFilesIndex, "API should serve static files before endpoint routing");
-            TestAssert.True(fallbackIndex > routingIndex, "API should map SPA routes back to index.html");
+            TestAssert.True(fallbackIndex > routingIndex, "API should map non-API navigation routes through a SPA fallback");
+            TestAssert.True(source.Contains("SendFileAsync(indexPath)", StringComparison.Ordinal),
+                "Angular navigation routes should still receive index.html");
             TestAssert.True(swaggerSource.Contains("RoutePrefix = \"swagger\"", StringComparison.Ordinal), "Swagger UI should not capture / or /index.html");
+
+            return Task.CompletedTask;
+        }
+
+        public static Task ApiFallbackDoesNotReturnSpaForMissingRoutes()
+        {
+            var apiConfigPath = Path.Combine(
+                FindSolutionRoot(),
+                "src",
+                "YourMoney.Api",
+                "Configuration",
+                "ApiConfig.cs");
+            var source = File.ReadAllText(apiConfigPath);
+
+            TestAssert.True(source.Contains("StartsWithSegments(\"/api\")", StringComparison.Ordinal),
+                "Unknown API paths must be detected before the SPA navigation fallback");
+            TestAssert.True(source.Contains("api_route_not_found", StringComparison.Ordinal),
+                "Unknown API paths must return a typed JSON error code");
+            TestAssert.True(source.Contains("WriteAsJsonAsync", StringComparison.Ordinal),
+                "Unknown API paths must return JSON rather than index.html");
+            TestAssert.True(source.Contains("SendFileAsync", StringComparison.Ordinal),
+                "Non-API navigation routes must continue to receive the Angular entry point");
 
             return Task.CompletedTask;
         }

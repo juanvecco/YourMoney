@@ -12,22 +12,26 @@ namespace YourMoney.Application.Services
         private readonly IReceitaService _receitaService;
         private readonly IContaFinanceiraRepository _contaRepository;
         private readonly ICurrentUserService _currentUserService;
+        private readonly ICategoriaRepository? _categoriaRepository;
 
         public ReceitaRecorrenteService(
             IReceitaRecorrenteRepository recorrenteRepository,
             IReceitaService receitaService,
             IContaFinanceiraRepository contaRepository,
-            ICurrentUserService currentUserService)
+            ICurrentUserService currentUserService,
+            ICategoriaRepository? categoriaRepository = null)
         {
             _recorrenteRepository = recorrenteRepository;
             _receitaService = receitaService;
             _contaRepository = contaRepository;
             _currentUserService = currentUserService;
+            _categoriaRepository = categoriaRepository;
         }
 
         public async Task<ReceitaRecorrenteResponse> CriarAsync(ReceitaRecorrenteRequest request)
         {
             var natureza = await ValidarRequestAsync(request);
+            var categoria = await ValidarCategoriaAsync(request.IdCategoria);
             var recorrencia = new ReceitaRecorrente(
                 request.Descricao!,
                 request.ValorPrevisto,
@@ -39,6 +43,7 @@ namespace YourMoney.Application.Services
                 request.DataInicio,
                 request.DataTermino,
                 _currentUserService.UserId);
+            recorrencia.AtualizarCategoria(request.IdCategoria, categoria);
 
             await _recorrenteRepository.AdicionarAsync(recorrencia);
             return await MapearRecorrenciaAsync(recorrencia);
@@ -61,6 +66,7 @@ namespace YourMoney.Application.Services
         public async Task<ReceitaRecorrenteResponse> AtualizarAsync(Guid id, ReceitaRecorrenteRequest request)
         {
             var natureza = await ValidarRequestAsync(request);
+            var categoria = await ValidarCategoriaAsync(request.IdCategoria);
             var recorrencia = await ObterRecorrenciaAsync(id);
             recorrencia.Atualizar(
                 request.Descricao!,
@@ -72,6 +78,7 @@ namespace YourMoney.Application.Services
                 request.DataRecebimento,
                 request.DataInicio,
                 request.DataTermino);
+            recorrencia.AtualizarCategoria(request.IdCategoria, categoria);
 
             await _recorrenteRepository.AtualizarAsync(recorrencia);
             return await MapearRecorrenciaAsync(recorrencia);
@@ -146,7 +153,8 @@ namespace YourMoney.Application.Services
                 Data = data,
                 MesReferencia = ocorrencia.MesReferencia,
                 Natureza = natureza.ToString(),
-                IdContaFinanceira = idConta
+                IdContaFinanceira = idConta,
+                IdCategoria = recorrencia.IdCategoria
             });
 
             receita.ContaDescricao = conta.Descricao;
@@ -167,26 +175,55 @@ namespace YourMoney.Application.Services
 
         public async Task<ProjecaoReservaEmergenciaResponse> ObterProjecaoReservaAsync()
         {
-            var mesAtual = ReceitaRecorrente.NormalizarMesReferencia(DateTime.Today);
-            var recorrencias = await _recorrenteRepository.ListarElegiveisParaReservaAsync(
+            var dataReferencia = DateTime.Today;
+            var mesReferencia = ReceitaRecorrente.NormalizarMesReferencia(dataReferencia);
+            var recorrencias = await _recorrenteRepository.ListarElegiveisParaProjecaoReservaAsync(
                 _currentUserService.UserId,
-                mesAtual);
+                dataReferencia);
 
             return new ProjecaoReservaEmergenciaResponse
             {
                 Itens = recorrencias
-                    .Where(r => r.EstaElegivelParaReserva(mesAtual))
-                    .Select(r => new ProjecaoReservaEmergenciaItemResponse
+                    .Where(r => r.EstaElegivelParaProjecaoReserva(dataReferencia))
+                    .Select(r => new
                     {
-                        ReceitaRecorrenteId = r.Id,
-                        Descricao = r.Descricao,
-                        ContaDescricao = r.ContaFinanceira?.Descricao ?? string.Empty,
-                        EhSalario = r.EhSalario,
-                        ValorMensal = r.ValorPrevisto,
-                        ValorSeisMeses = r.ValorPrevisto * 6m,
-                        ValorDozeMeses = r.ValorPrevisto * 12m
+                        Recorrencia = r,
+                        MesesEmSeisMeses = r.ContarMesesNaJanelaProjecao(mesReferencia, 6),
+                        MesesEmDozeMeses = r.ContarMesesNaJanelaProjecao(mesReferencia, 12)
+                    })
+                    .Where(x => x.MesesEmDozeMeses > 0)
+                    .Select(x => new ProjecaoReservaEmergenciaItemResponse
+                    {
+                        ReceitaRecorrenteId = x.Recorrencia.Id,
+                        Descricao = x.Recorrencia.Descricao,
+                        ContaDescricao = x.Recorrencia.ContaFinanceira?.Descricao ?? string.Empty,
+                        EhSalario = x.Recorrencia.EhSalario,
+                        DataInicio = x.Recorrencia.DataInicio,
+                        AindaNaoComecou = x.Recorrencia.AindaNaoComecou(dataReferencia),
+                        ValorMensal = x.Recorrencia.ValorPrevisto,
+                        ValorSeisMeses = x.Recorrencia.ValorPrevisto * x.MesesEmSeisMeses,
+                        ValorDozeMeses = x.Recorrencia.ValorPrevisto * x.MesesEmDozeMeses
                     })
                     .ToList()
+            };
+        }
+
+        public async Task<ListarSalariosElegiveisInvestimentoResponse> ListarElegiveisParaInvestimentoAsync()
+        {
+            var mesAtual = ReceitaRecorrente.NormalizarMesReferencia(DateTime.Today);
+            var recorrencias = await _recorrenteRepository.ListarElegiveisParaInvestimentoAsync(
+                _currentUserService.UserId,
+                mesAtual);
+
+            return new ListarSalariosElegiveisInvestimentoResponse
+            {
+                Itens = recorrencias.Select(r => new SalarioElegivelInvestimentoResponse
+                {
+                    Id = r.Id,
+                    Descricao = r.Descricao,
+                    ContaDescricao = r.ContaFinanceira?.Descricao ?? string.Empty,
+                    ValorPrevisto = r.ValorPrevisto
+                }).ToList()
             };
         }
 
@@ -212,6 +249,18 @@ namespace YourMoney.Application.Services
                 throw new ArgumentException("Conta Financeira não encontrada.");
 
             return natureza;
+        }
+
+        private async Task<Categoria?> ValidarCategoriaAsync(Guid? idCategoria)
+        {
+            if (!idCategoria.HasValue) return null;
+            if (idCategoria.Value == Guid.Empty || _categoriaRepository is null)
+                throw new ArgumentException("Categoria de receita não encontrada.");
+
+            var categoria = await _categoriaRepository.GetByIdAsync(idCategoria.Value, _currentUserService.UserId);
+            if (categoria is null || categoria.TipoMovimentacao != TipoMovimentacaoCategoria.Receita)
+                throw new ArgumentException("Categoria de receita não encontrada.");
+            return categoria;
         }
 
         private async Task<ContaFinanceira> ValidarDadosConfirmacaoAsync(
@@ -269,7 +318,10 @@ namespace YourMoney.Application.Services
                 DiaRecebimento = recorrencia.DiaRecebimento,
                 DataInicio = recorrencia.DataInicio,
                 DataTermino = recorrencia.DataTermino,
-                Ativa = recorrencia.Ativa
+                Ativa = recorrencia.Ativa,
+                IdCategoria = recorrencia.IdCategoria,
+                CategoriaDescricao = recorrencia.Categoria?.Descricao,
+                CategoriaIcone = recorrencia.Categoria?.Icone
             };
         }
 

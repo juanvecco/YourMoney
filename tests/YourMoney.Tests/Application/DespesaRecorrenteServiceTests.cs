@@ -95,6 +95,25 @@ namespace YourMoney.Tests.Application
                 "Recurrence should reject category outside selected nature");
         }
 
+        public static async Task RejectsRevenueCategory()
+        {
+            var categories = DespesaTestFixtures.CategoriasPadrao();
+            var revenue = new Categoria("Benefício", TipoTransacao.Receita, TipoMovimentacaoCategoria.Receita, "outros");
+            revenue.DefinirUsuario("test-user");
+            typeof(Categoria).GetProperty(nameof(Categoria.Id))!.SetValue(revenue, Guid.NewGuid());
+            categories.Add(revenue);
+            var service = CreateService(
+                new InMemoryDespesaRecorrenteRepository(),
+                new FakeDespesaService(),
+                new CategoriaRepositoryStub(true, categories));
+            var request = Request();
+            request.IdCategoria = revenue.Id;
+
+            await TestAssert.ThrowsAsync<ArgumentException>(
+                () => service.CriarAsync(request),
+                "Expense recurrence must reject a category marked as revenue");
+        }
+
         public static async Task UpdatesDeactivatesAndEndsRecurrenceWithoutChangingFinalizedOccurrences()
         {
             var repository = new InMemoryDespesaRecorrenteRepository();
@@ -126,13 +145,14 @@ namespace YourMoney.Tests.Application
 
         private static DespesaRecorrenteService CreateService(
             InMemoryDespesaRecorrenteRepository repository,
-            FakeDespesaService despesaService)
+            FakeDespesaService despesaService,
+            CategoriaRepositoryStub? categoriaRepository = null)
         {
             return new DespesaRecorrenteService(
                 repository,
                 despesaService,
                 new ContaFinanceiraRepositoryStub(true),
-                new CategoriaRepositoryStub(true),
+                categoriaRepository ?? new CategoriaRepositoryStub(true),
                 new FakeCurrentUserService());
         }
 

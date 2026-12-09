@@ -19,6 +19,7 @@ namespace YourMoney.Infrastructure.Repositories
         {
             return await _context.Receitas
                 .Include(r => r.DespesaVinculada)
+                .Include(r => r.Categoria)
                 .FirstOrDefaultAsync(r => r.Id == id);
         }
 
@@ -62,6 +63,20 @@ namespace YourMoney.Infrastructure.Repositories
                 .Include(r => r.DespesaVinculada)
                 .Where(r => r.UsuarioId == usuarioId && r.Data >= dataInicio && r.Data <= dataFim)
                 .OrderByDescending(r => r.Data)
+                .ToListAsync();
+        }
+
+        public async Task<List<Receita>> GetByReferenciaPeriodoAsync(
+            DateTime inicio,
+            DateTime fimExclusivo,
+            string usuarioId)
+        {
+            return await _context.Receitas
+                .AsNoTracking()
+                .Include(r => r.ContaFinanceira)
+                .Where(r => r.UsuarioId == usuarioId
+                    && (r.MesReferencia ?? r.Data) >= inicio
+                    && (r.MesReferencia ?? r.Data) < fimExclusivo)
                 .ToListAsync();
         }
 

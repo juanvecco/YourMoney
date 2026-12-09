@@ -9,6 +9,8 @@ namespace YourMoney.Domain.Entities
         public Guid IdContaFinanceira { get; private set; }
         public virtual ContaFinanceira? ContaFinanceira { get; private set; }
         public NaturezaReceita Natureza { get; private set; }
+        public Guid? IdCategoria { get; private set; }
+        public virtual Categoria? Categoria { get; private set; }
         public bool EhSalario { get; private set; }
         public bool ConsideraReservaEmergencia { get; private set; }
         public int DiaRecebimento { get; private set; }
@@ -114,9 +116,55 @@ namespace YourMoney.Domain.Entities
             return Ativa && mes >= inicio && (!termino.HasValue || mes <= termino.Value);
         }
 
+        public void AtualizarCategoria(Guid? idCategoria, Categoria? categoria = null)
+        {
+            if (idCategoria == Guid.Empty)
+                throw new ArgumentException("Categoria é inválida.", nameof(idCategoria));
+            if (categoria is not null && categoria.Id != idCategoria)
+                throw new ArgumentException("A categoria informada não corresponde ao identificador.", nameof(categoria));
+
+            IdCategoria = idCategoria;
+            Categoria = categoria;
+            AtualizadoEm = DateTime.UtcNow;
+        }
+
         public bool EstaElegivelParaReserva(DateTime mesReferencia)
         {
             return ConsideraReservaEmergencia && EstaElegivelParaMes(mesReferencia);
+        }
+
+        public bool EstaElegivelParaProjecaoReserva(DateTime dataReferencia)
+        {
+            return ConsideraReservaEmergencia
+                && Ativa
+                && (!DataTermino.HasValue || DataTermino.Value.Date >= dataReferencia.Date);
+        }
+
+        public bool AindaNaoComecou(DateTime dataReferencia)
+        {
+            return DataInicio.Date > dataReferencia.Date;
+        }
+
+        public int ContarMesesNaJanelaProjecao(DateTime mesReferencia, int mesesJanela)
+        {
+            if (mesesJanela <= 0)
+                throw new ArgumentOutOfRangeException(nameof(mesesJanela), "A janela da projeção deve ter ao menos 1 mês.");
+
+            var inicioJanela = NormalizarMesReferencia(mesReferencia);
+            var fimJanela = inicioJanela.AddMonths(mesesJanela - 1);
+            var inicioVigencia = NormalizarMesReferencia(DataInicio);
+            var fimVigencia = DataTermino.HasValue
+                ? NormalizarMesReferencia(DataTermino.Value)
+                : fimJanela;
+
+            var primeiroMes = inicioVigencia > inicioJanela ? inicioVigencia : inicioJanela;
+            var ultimoMes = fimVigencia < fimJanela ? fimVigencia : fimJanela;
+
+            if (ultimoMes < primeiroMes)
+                return 0;
+
+            return (ultimoMes.Year - primeiroMes.Year) * 12
+                + ultimoMes.Month - primeiroMes.Month + 1;
         }
 
         public DateTime CalcularDataSugerida(DateTime mesReferencia)

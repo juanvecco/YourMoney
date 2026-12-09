@@ -14,5 +14,8 @@
         public decimal ValorAbatidoEmDespesa { get; set; }
         public Guid? IdContaFinanceira { get; set; }
         public string? ContaDescricao { get; set; }
+        public Guid? IdCategoria { get; set; }
+        public string? CategoriaDescricao { get; set; }
+        public string? CategoriaIcone { get; set; }
     }
 }

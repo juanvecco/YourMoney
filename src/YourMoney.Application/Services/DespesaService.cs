@@ -52,11 +52,12 @@ namespace YourMoney.Application.Services
                 request.Data.Date,
                 request.IdContaFinanceira,
                 request.IdCategoria);
+            despesa.AtualizarMesReferencia(request.MesReferencia);
             despesa.DefinirUsuario(usuarioId);
 
             await _despesaRepository.AdicionarAsync(despesa);
 
-            return MapearCriacaoDespesa(despesa, request.MesReferencia.Date);
+            return MapearCriacaoDespesa(despesa);
         }
 
         public async Task<Despesa> GetDespesaByIdAsync(Guid id)
@@ -76,6 +77,14 @@ namespace YourMoney.Application.Services
                 despesa.Id,
                 _currentUserService.UserId);
             return MapearDespesa(despesa, valorReembolsado);
+        }
+
+        public async Task<DespesaDTO> DefinirConferenciaAsync(Guid id, bool conferida)
+        {
+            var despesa = await GetDespesaByIdAsync(id);
+            despesa.DefinirConferida(conferida);
+            await _despesaRepository.AtualizarAsync(despesa);
+            return await ObterDtoPorIdAsync(id);
         }
 
         public async Task RemoverDespesaAsync(Guid id)
@@ -108,7 +117,7 @@ namespace YourMoney.Application.Services
         public async Task<List<DespesaDTO>> ObterPorMesAnoAsync(int mes, int ano, Guid? idContaFinanceira = null)
         {
             var despesas = await _despesaRepository.ObterPorMesAnoAsync(mes, ano, _currentUserService.UserId, idContaFinanceira);
-            var filtradas = despesas.Where(d => d.Data.Month == mes && d.Data.Year == ano
+            var filtradas = despesas.Where(d => d.MesReferencia.Month == mes && d.MesReferencia.Year == ano
                                         && (idContaFinanceira == null || d.IdContaFinanceira == idContaFinanceira))
                            .ToList();
             var reembolsos = await _receitaRepository.GetTotaisReembolsadosPorDespesasAsync(
@@ -129,53 +138,43 @@ namespace YourMoney.Application.Services
             var tamanhoPagina = Math.Clamp(request.TamanhoPagina <= 0 ? 10 : request.TamanhoPagina, 1, 100);
             var idsCategoria = await ResolverIdsCategoriaFiltroAsync(request, usuarioId);
 
-            var despesas = await _despesaRepository.ConsultarAsync(
+            var consulta = await _despesaRepository.ConsultarPaginadoAsync(
                 request.Mes,
                 request.Ano,
                 usuarioId,
                 request.IdContaFinanceira,
-                idsCategoria);
+                idsCategoria,
+                pagina,
+                tamanhoPagina);
 
             var reembolsos = await _receitaRepository.GetTotaisReembolsadosPorDespesasAsync(
-                despesas.Select(d => d.Id).ToList(),
+                consulta.Itens.Select(d => d.Id).ToList(),
                 usuarioId);
 
-            var itensFiltrados = despesas
+            var itensPagina = consulta.Itens
                 .Select(d => MapearDespesa(d, reembolsos.TryGetValue(d.Id, out var valor) ? valor : 0m))
                 .ToList();
 
-            var totalResultados = itensFiltrados.Count;
-            var totalPaginas = totalResultados == 0
+            var totalPaginas = consulta.TotalResultados == 0
                 ? 0
-                : (int)Math.Ceiling(totalResultados / (decimal)tamanhoPagina);
-
-            if (totalPaginas > 0 && pagina > totalPaginas)
-                pagina = totalPaginas;
-
-            var itensPagina = totalResultados == 0
-                ? new List<DespesaDTO>()
-                : itensFiltrados
-                    .Skip((pagina - 1) * tamanhoPagina)
-                    .Take(tamanhoPagina)
-                    .ToList();
+                : (int)Math.Ceiling(consulta.TotalResultados / (decimal)tamanhoPagina);
 
             return new ConsultaDespesasResponse
             {
                 Itens = itensPagina,
-                PaginaAtual = totalResultados == 0 ? 1 : pagina,
+                PaginaAtual = consulta.PaginaAtual,
                 TamanhoPagina = tamanhoPagina,
-                TotalResultados = totalResultados,
+                TotalResultados = consulta.TotalResultados,
                 TotalPaginas = totalPaginas,
                 ValorTotalFiltrado = decimal.Round(
-                    itensFiltrados.Sum(d => d.ValorLiquido),
+                    consulta.TotaisPorConta.Sum(total => total.ValorLiquido),
                     2,
                     MidpointRounding.AwayFromZero),
-                TotaisPorConta = itensFiltrados
-                    .GroupBy(d => d.IdContaFinanceira)
-                    .Select(g => new ConsultaDespesasTotalPorContaDTO
+                TotaisPorConta = consulta.TotaisPorConta
+                    .Select(total => new ConsultaDespesasTotalPorContaDTO
                     {
-                        IdContaFinanceira = g.Key,
-                        Valor = decimal.Round(g.Sum(d => d.ValorLiquido), 2, MidpointRounding.AwayFromZero)
+                        IdContaFinanceira = total.IdContaFinanceira,
+                        Valor = decimal.Round(total.ValorLiquido, 2, MidpointRounding.AwayFromZero)
                     })
                     .OrderByDescending(t => t.Valor)
                     .ToList()
@@ -195,6 +194,7 @@ namespace YourMoney.Application.Services
                     request.DataInicial.Date,
                     request.IdContaFinanceira,
                     request.IdCategoria);
+                despesa.AtualizarMesReferencia(request.MesReferenciaInicial ?? request.DataInicial);
                 despesa.DefinirUsuario(usuarioId);
 
                 await _despesaRepository.AdicionarAsync(despesa);
@@ -220,6 +220,8 @@ namespace YourMoney.Application.Services
                     CalcularDataParcela(request.DataInicial, index),
                     request.IdContaFinanceira,
                     request.IdCategoria);
+                despesa.AtualizarMesReferencia(
+                    (request.MesReferenciaInicial ?? request.DataInicial).AddMonths(index));
                 despesa.DefinirUsuario(usuarioId);
 
                 despesa.AplicarParcelamento(
@@ -266,6 +268,9 @@ namespace YourMoney.Application.Services
                 throw new ArgumentException("Conta Financeira não encontrada.");
             if (!await _categoriaRepository.ExisteAsync(request.IdCategoria, usuarioId))
                 throw new ArgumentException("Categoria não encontrada.");
+            var categoria = await _categoriaRepository.GetByIdAsync(request.IdCategoria, usuarioId);
+            if (categoria is null || categoria.TipoMovimentacao != TipoMovimentacaoCategoria.Despesa)
+                throw new ArgumentException("Categoria não encontrada.");
         }
 
         private async Task ValidarCriacaoDespesaAsync(CriarDespesaRequest request)
@@ -289,6 +294,9 @@ namespace YourMoney.Application.Services
             if (!await _contaFinanceiraRepository.ExisteAsync(request.IdContaFinanceira, usuarioId))
                 throw new ArgumentException("Conta Financeira não encontrada.");
             if (!await _categoriaRepository.ExisteAsync(request.IdCategoria, usuarioId))
+                throw new ArgumentException("Categoria não encontrada.");
+            var categoria = await _categoriaRepository.GetByIdAsync(request.IdCategoria, usuarioId);
+            if (categoria is null || categoria.TipoMovimentacao != TipoMovimentacaoCategoria.Despesa)
                 throw new ArgumentException("Categoria não encontrada.");
         }
 
@@ -407,6 +415,7 @@ namespace YourMoney.Application.Services
                 Descricao = despesa.Descricao,
                 Valor = despesa.Valor,
                 Data = despesa.Data,
+                MesReferencia = despesa.MesReferencia,
                 IdContaFinanceira = despesa.IdContaFinanceira,
                 IdCategoria = despesa.IdCategoria,
                 ParcelamentoId = despesa.ParcelamentoId,
@@ -415,11 +424,12 @@ namespace YourMoney.Application.Services
                 ValorTotalParcelamento = despesa.ValorTotalParcelamento,
                 ValorReembolsado = valorReembolsadoArredondado,
                 ValorLiquido = valorLiquido,
-                PossuiReembolso = valorReembolsadoArredondado > 0
+                PossuiReembolso = valorReembolsadoArredondado > 0,
+                Conferida = despesa.Conferida
             };
         }
 
-        private static CriarDespesaResponse MapearCriacaoDespesa(Despesa despesa, DateTime mesReferencia)
+        private static CriarDespesaResponse MapearCriacaoDespesa(Despesa despesa)
         {
             return new CriarDespesaResponse
             {
@@ -427,7 +437,7 @@ namespace YourMoney.Application.Services
                 Descricao = despesa.Descricao,
                 Valor = despesa.Valor,
                 Data = despesa.Data,
-                MesReferencia = mesReferencia,
+                MesReferencia = despesa.MesReferencia,
                 IdContaFinanceira = despesa.IdContaFinanceira,
                 IdCategoria = despesa.IdCategoria
             };
@@ -442,6 +452,7 @@ namespace YourMoney.Application.Services
                 Descricao = dto.Descricao,
                 Valor = dto.Valor,
                 Data = dto.Data,
+                MesReferencia = dto.MesReferencia,
                 IdContaFinanceira = dto.IdContaFinanceira,
                 IdCategoria = dto.IdCategoria,
                 ParcelamentoId = dto.ParcelamentoId,

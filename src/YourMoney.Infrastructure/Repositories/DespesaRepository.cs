@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using YourMoney.Domain.Entities;
+using YourMoney.Domain.Enums;
 using YourMoney.Domain.Repositories;
 using YourMoney.Infrastructure.Persistence;
 
@@ -65,11 +66,26 @@ namespace YourMoney.Infrastructure.Repositories
                 .ToListAsync();
         }
 
+        public async Task<List<Despesa>> GetByReferenciaPeriodoAsync(
+            DateTime inicio,
+            DateTime fimExclusivo,
+            string usuarioId)
+        {
+            return await _context.Despesas
+                .AsNoTracking()
+                .Include(d => d.ContaFinanceira)
+                .Include(d => d.Categoria)
+                .Where(d => d.UsuarioId == usuarioId
+                    && d.MesReferencia >= inicio
+                    && d.MesReferencia < fimExclusivo)
+                .ToListAsync();
+        }
+
         public async Task<List<Despesa>> GetByMesAnoAsync(int mes, int ano)
         {
             return await _context.Despesas
                 //.Include(r => r.Categoria)
-                .Where(r => r.Data.Month == mes && r.Data.Year == ano)
+                .Where(r => r.MesReferencia.Month == mes && r.MesReferencia.Year == ano)
                 .OrderByDescending(r => r.Data)
                 .ToListAsync();
         }
@@ -77,7 +93,7 @@ namespace YourMoney.Infrastructure.Repositories
         public async Task<List<Despesa>> GetByMesAnoAsync(int mes, int ano, string usuarioId)
         {
             return await _context.Despesas
-                .Where(r => r.UsuarioId == usuarioId && r.Data.Month == mes && r.Data.Year == ano)
+                .Where(r => r.UsuarioId == usuarioId && r.MesReferencia.Month == mes && r.MesReferencia.Year == ano)
                 .OrderByDescending(r => r.Data)
                 .ToListAsync();
         }
@@ -85,7 +101,7 @@ namespace YourMoney.Infrastructure.Repositories
         public async Task<List<Despesa>> ObterPorMesAnoAsync(int mes, int ano, Guid? idContaFinanceira = null)
         {
             return await _context.Despesas
-                .Where(d => d.Data.Month == mes && d.Data.Year == ano
+                .Where(d => d.MesReferencia.Month == mes && d.MesReferencia.Year == ano
                             && (idContaFinanceira == null || d.IdContaFinanceira == idContaFinanceira))
                 .ToListAsync();
         }
@@ -94,7 +110,7 @@ namespace YourMoney.Infrastructure.Repositories
         {
             return await _context.Despesas
                 .Where(d => d.UsuarioId == usuarioId
-                            && d.Data.Month == mes && d.Data.Year == ano
+                            && d.MesReferencia.Month == mes && d.MesReferencia.Year == ano
                             && (idContaFinanceira == null || d.IdContaFinanceira == idContaFinanceira))
                 .ToListAsync();
         }
@@ -108,8 +124,8 @@ namespace YourMoney.Infrastructure.Repositories
         {
             var query = _context.Despesas
                 .Where(d => d.UsuarioId == usuarioId
-                            && d.Data.Month == mes
-                            && d.Data.Year == ano
+                            && d.MesReferencia.Month == mes
+                            && d.MesReferencia.Year == ano
                             && (idContaFinanceira == null || d.IdContaFinanceira == idContaFinanceira));
 
             if (idsCategoria != null)
@@ -121,6 +137,52 @@ namespace YourMoney.Infrastructure.Repositories
                 .OrderByDescending(d => d.Data)
                 .ThenByDescending(d => d.Id)
                 .ToListAsync();
+        }
+
+        public async Task<ConsultaDespesasPaginada> ConsultarPaginadoAsync(
+            int mes, int ano, string usuarioId, Guid? idContaFinanceira,
+            IReadOnlyCollection<Guid> idsCategoria, int pagina, int tamanhoPagina)
+        {
+            var inicio = new DateTime(ano, mes, 1);
+            var fimExclusivo = inicio.AddMonths(1);
+            var query = _context.Despesas.AsNoTracking()
+                .Where(d => d.UsuarioId == usuarioId
+                    && d.MesReferencia >= inicio && d.MesReferencia < fimExclusivo
+                    && (idContaFinanceira == null || d.IdContaFinanceira == idContaFinanceira));
+
+            if (idsCategoria != null)
+                query = query.Where(d => idsCategoria.Contains(d.IdCategoria));
+
+            var gastosPorConta = await query
+                .GroupBy(d => d.IdContaFinanceira)
+                .Select(grupo => new
+                {
+                    IdContaFinanceira = grupo.Key,
+                    Quantidade = grupo.Count(),
+                    ValorBruto = grupo.Sum(d => d.Valor)
+                })
+                .ToListAsync();
+
+            var reembolsosPorConta = await (
+                from despesa in query
+                join receita in _context.Receitas.AsNoTracking()
+                    .Where(r => r.UsuarioId == usuarioId && r.Natureza == NaturezaReceita.Reembolso)
+                    on (Guid?)despesa.Id equals receita.DespesaVinculadaId
+                group receita by despesa.IdContaFinanceira into grupo
+                select new { IdContaFinanceira = grupo.Key, Valor = grupo.Sum(r => r.Valor) }
+            ).ToDictionaryAsync(total => total.IdContaFinanceira, total => total.Valor);
+
+            var totalResultados = gastosPorConta.Sum(total => total.Quantidade);
+            var totalPaginas = totalResultados == 0 ? 0 : (int)Math.Ceiling(totalResultados / (decimal)tamanhoPagina);
+            var paginaAtual = totalPaginas == 0 ? 1 : Math.Min(Math.Max(pagina, 1), totalPaginas);
+            var itens = totalResultados == 0
+                ? new List<Despesa>()
+                : await query.OrderByDescending(d => d.Data).ThenByDescending(d => d.Id)
+                    .Skip((paginaAtual - 1) * tamanhoPagina).Take(tamanhoPagina).ToListAsync();
+
+            return new ConsultaDespesasPaginada(itens, paginaAtual, totalResultados,
+                gastosPorConta.Select(total => new TotalDespesasPorConta(total.IdContaFinanceira,
+                    total.Quantidade, Math.Max(0m, total.ValorBruto - reembolsosPorConta.GetValueOrDefault(total.IdContaFinanceira)))).ToList());
         }
 
         public async Task<bool> ExisteAsync(Guid id, string usuarioId)

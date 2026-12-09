@@ -11,6 +11,7 @@ namespace YourMoney.Application.DTOs
         public DateTime DataRecebimento { get; set; }
         public DateTime DataInicio { get; set; }
         public DateTime? DataTermino { get; set; }
+        public Guid? IdCategoria { get; set; }
     }
 
     public class ReceitaRecorrenteResponse
@@ -27,6 +28,9 @@ namespace YourMoney.Application.DTOs
         public DateTime DataInicio { get; set; }
         public DateTime? DataTermino { get; set; }
         public bool Ativa { get; set; }
+        public Guid? IdCategoria { get; set; }
+        public string? CategoriaDescricao { get; set; }
+        public string? CategoriaIcone { get; set; }
     }
 
     public class ListarReceitasRecorrentesResponse
@@ -76,6 +80,8 @@ namespace YourMoney.Application.DTOs
         public string Descricao { get; set; } = string.Empty;
         public string ContaDescricao { get; set; } = string.Empty;
         public bool EhSalario { get; set; }
+        public DateTime DataInicio { get; set; }
+        public bool AindaNaoComecou { get; set; }
         public decimal ValorMensal { get; set; }
         public decimal ValorSeisMeses { get; set; }
         public decimal ValorDozeMeses { get; set; }
@@ -84,5 +90,18 @@ namespace YourMoney.Application.DTOs
     public class ProjecaoReservaEmergenciaResponse
     {
         public List<ProjecaoReservaEmergenciaItemResponse> Itens { get; set; } = new();
+    }
+
+    public class SalarioElegivelInvestimentoResponse
+    {
+        public Guid Id { get; set; }
+        public string Descricao { get; set; } = string.Empty;
+        public string ContaDescricao { get; set; } = string.Empty;
+        public decimal ValorPrevisto { get; set; }
+    }
+
+    public class ListarSalariosElegiveisInvestimentoResponse
+    {
+        public List<SalarioElegivelInvestimentoResponse> Itens { get; set; } = new();
     }
 }

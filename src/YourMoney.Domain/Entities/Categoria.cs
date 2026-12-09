@@ -8,6 +8,8 @@ namespace YourMoney.Domain.Entities
     {
         public string Descricao { get; private set; }
         public TipoTransacao TipoTransacao { get; private set; }
+        public TipoMovimentacaoCategoria TipoMovimentacao { get; private set; } = TipoMovimentacaoCategoria.Despesa;
+        public string Icone { get; private set; } = "outros";
         public Guid? CategoriaPaiId { get; private set; }
         public Categoria CategoriaPai { get; private set; }
         //public ICollection<Categoria> Subcategorias { get; private set; }
@@ -20,6 +22,20 @@ namespace YourMoney.Domain.Entities
             AtualizarDescricao(descricao);
             TipoTransacao = tipoTransacao;
             CategoriaPaiId = categoriaPaiId;
+            TipoMovimentacao = TipoMovimentacaoCategoria.Despesa;
+            Icone = "outros";
+        }
+
+        public Categoria(
+            string descricao,
+            TipoTransacao tipoTransacao,
+            TipoMovimentacaoCategoria tipoMovimentacao,
+            string icone,
+            Guid? categoriaPaiId = null)
+        {
+            Id = Guid.NewGuid();
+            AtualizarDescricao(descricao);
+            AtualizarClassificacao(tipoTransacao, tipoMovimentacao, icone, categoriaPaiId);
         }
 
         public void AtualizarDescricao(string descricao)
@@ -37,10 +53,44 @@ namespace YourMoney.Domain.Entities
             CategoriaPaiId = categoriaPaiId;
         }
 
+        public void Atualizar(
+            string descricao,
+            TipoTransacao tipoTransacao,
+            TipoMovimentacaoCategoria tipoMovimentacao,
+            string icone,
+            Guid? categoriaPaiId)
+        {
+            AtualizarDescricao(descricao);
+            AtualizarClassificacao(tipoTransacao, tipoMovimentacao, icone, categoriaPaiId);
+        }
+
         public Categoria(string descricao, TipoTransacao tipoTransacao, string usuarioId, Guid? categoriaPaiId = null)
             : this(descricao, tipoTransacao, categoriaPaiId)
         {
             DefinirUsuario(usuarioId);
+        }
+
+        private void AtualizarClassificacao(
+            TipoTransacao tipoTransacao,
+            TipoMovimentacaoCategoria tipoMovimentacao,
+            string icone,
+            Guid? categoriaPaiId)
+        {
+            if (!Enum.IsDefined(tipoTransacao))
+                throw new ArgumentException("Tipo de transação inválido.", nameof(tipoTransacao));
+            if (!Enum.IsDefined(tipoMovimentacao))
+                throw new ArgumentException("Tipo de movimentação inválido.", nameof(tipoMovimentacao));
+            if (tipoMovimentacao == TipoMovimentacaoCategoria.Receita && categoriaPaiId.HasValue)
+                throw new ArgumentException("Categorias de receita não podem ter categoria pai.", nameof(categoriaPaiId));
+
+            var chaveIcone = string.IsNullOrWhiteSpace(icone) ? "outros" : icone.Trim().ToLowerInvariant();
+            if (chaveIcone is not ("casa" or "saude" or "alimentacao" or "transporte" or "outros"))
+                throw new ArgumentException("Ícone de categoria inválido.", nameof(icone));
+
+            TipoTransacao = tipoTransacao;
+            TipoMovimentacao = tipoMovimentacao;
+            Icone = chaveIcone;
+            CategoriaPaiId = categoriaPaiId;
         }
 
         //public void AtualizarDescricao(string descricao)
