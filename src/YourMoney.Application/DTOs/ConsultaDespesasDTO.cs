@@ -7,6 +7,7 @@ namespace YourMoney.Application.DTOs
         public Guid? IdContaFinanceira { get; set; }
         public Guid? IdTipoDespesa { get; set; }
         public Guid? IdNaturezaDespesa { get; set; }
+        public string Busca { get; set; } = string.Empty;
         public int Pagina { get; set; } = 1;
         public int TamanhoPagina { get; set; } = 10;
     }

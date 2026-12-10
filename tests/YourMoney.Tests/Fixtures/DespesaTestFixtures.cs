@@ -191,12 +191,13 @@ namespace YourMoney.Tests.Fixtures
 
         public Task<ConsultaDespesasPaginada> ConsultarPaginadoAsync(
             int mes, int ano, string usuarioId, Guid? idContaFinanceira,
-            IReadOnlyCollection<Guid> idsCategoria, int pagina, int tamanhoPagina)
+            IReadOnlyCollection<Guid> idsCategoria, int pagina, int tamanhoPagina, string busca = null)
         {
             var filtradas = Despesas
                 .Where(d => d.UsuarioId == usuarioId && d.Data.Month == mes && d.Data.Year == ano)
                 .Where(d => idContaFinanceira == null || d.IdContaFinanceira == idContaFinanceira)
                 .Where(d => idsCategoria == null || idsCategoria.Contains(d.IdCategoria))
+                .Where(d => string.IsNullOrWhiteSpace(busca) || d.Descricao.Contains(busca.Trim(), StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(d => d.Data).ThenByDescending(d => d.Id).ToList();
             var totalPaginas = filtradas.Count == 0 ? 0 : (int)Math.Ceiling(filtradas.Count / (decimal)tamanhoPagina);
             var paginaAtual = totalPaginas == 0 ? 1 : Math.Min(Math.Max(pagina, 1), totalPaginas);

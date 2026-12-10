@@ -141,7 +141,7 @@ namespace YourMoney.Infrastructure.Repositories
 
         public async Task<ConsultaDespesasPaginada> ConsultarPaginadoAsync(
             int mes, int ano, string usuarioId, Guid? idContaFinanceira,
-            IReadOnlyCollection<Guid> idsCategoria, int pagina, int tamanhoPagina)
+            IReadOnlyCollection<Guid> idsCategoria, int pagina, int tamanhoPagina, string busca = null)
         {
             var inicio = new DateTime(ano, mes, 1);
             var fimExclusivo = inicio.AddMonths(1);
@@ -152,6 +152,13 @@ namespace YourMoney.Infrastructure.Repositories
 
             if (idsCategoria != null)
                 query = query.Where(d => idsCategoria.Contains(d.IdCategoria));
+
+            var termoBusca = busca?.Trim();
+            if (!string.IsNullOrWhiteSpace(termoBusca))
+            {
+                var termoBuscaNormalizado = termoBusca.ToLower();
+                query = query.Where(d => d.Descricao.ToLower().Contains(termoBuscaNormalizado));
+            }
 
             var gastosPorConta = await query
                 .GroupBy(d => d.IdContaFinanceira)

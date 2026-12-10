@@ -145,7 +145,8 @@ namespace YourMoney.Application.Services
                 request.IdContaFinanceira,
                 idsCategoria,
                 pagina,
-                tamanhoPagina);
+                tamanhoPagina,
+                request.Busca);
 
             var reembolsos = await _receitaRepository.GetTotaisReembolsadosPorDespesasAsync(
                 consulta.Itens.Select(d => d.Id).ToList(),
