@@ -793,6 +793,7 @@ public sealed class PluggyService : IPluggyService
                 {
                     GrupoObjetivoId = allocation.GrupoObjetivoInvestimentoId,
                     NomeObjetivo = allocation.GrupoObjetivoInvestimento.Nome,
+                    Destino = allocation.Destino,
                     ValorAlocado = allocation.ValorAlocado
                 }).ToList(),
                 TipoAtivo = match.Investment.TipoAtivo?.ToString(),

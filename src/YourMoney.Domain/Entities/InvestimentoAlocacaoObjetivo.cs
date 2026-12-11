@@ -6,6 +6,7 @@ public class InvestimentoAlocacaoObjetivo : BaseEntity
     public virtual Investimento Investimento { get; private set; } = null!;
     public Guid GrupoObjetivoInvestimentoId { get; private set; }
     public virtual GrupoObjetivoInvestimento GrupoObjetivoInvestimento { get; private set; } = null!;
+    public string Destino { get; private set; } = "Destino não informado";
     public decimal ValorAlocado { get; private set; }
 
     private InvestimentoAlocacaoObjetivo() { }
@@ -13,6 +14,7 @@ public class InvestimentoAlocacaoObjetivo : BaseEntity
     internal InvestimentoAlocacaoObjetivo(
         Investimento investimento,
         GrupoObjetivoInvestimento grupo,
+        string destino,
         decimal valorAlocado)
     {
         Id = Guid.NewGuid();
@@ -21,7 +23,19 @@ public class InvestimentoAlocacaoObjetivo : BaseEntity
         GrupoObjetivoInvestimento = grupo ?? throw new ArgumentNullException(nameof(grupo));
         GrupoObjetivoInvestimentoId = grupo.Id;
         DefinirUsuario(investimento.UsuarioId);
+        AtualizarDestino(destino);
         AtualizarValorAlocado(valorAlocado);
+    }
+
+    internal void AtualizarDestino(string destino)
+    {
+        var normalizado = destino?.Trim();
+        if (string.IsNullOrWhiteSpace(normalizado))
+            throw new ArgumentException("Informe o destino desta alocação.");
+        if (normalizado.Length > 120)
+            throw new ArgumentException("O destino deve ter no máximo 120 caracteres.");
+
+        Destino = normalizado;
     }
 
     internal void AtualizarValorAlocado(decimal valor)

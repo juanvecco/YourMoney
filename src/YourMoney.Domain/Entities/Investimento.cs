@@ -164,21 +164,39 @@ namespace YourMoney.Domain.Entities
             ValorAtual = novoValor;
         }
 
-        public void SubstituirAlocacoesObjetivos(IEnumerable<(GrupoObjetivoInvestimento Grupo, decimal Valor)> alocacoes)
+        public void SubstituirAlocacoesObjetivos(IEnumerable<(GrupoObjetivoInvestimento Grupo, string Destino, decimal Valor)> alocacoes)
         {
-            var novas = alocacoes?.ToList() ?? new List<(GrupoObjetivoInvestimento Grupo, decimal Valor)>();
-            if (novas.Select(x => x.Grupo.Id).Distinct().Count() != novas.Count)
-                throw new ArgumentException("Cada objetivo pode aparecer uma única vez por investimento.");
+            var novas = alocacoes?.ToList() ?? new List<(GrupoObjetivoInvestimento Grupo, string Destino, decimal Valor)>();
+            if (novas.Select(x => (x.Grupo.Id, Destino: x.Destino.Trim().ToUpperInvariant())).Distinct().Count() != novas.Count)
+                throw new ArgumentException("Cada objetivo e destino podem aparecer uma única vez por investimento.");
+            if (novas.Any(x => string.IsNullOrWhiteSpace(x.Destino) || x.Destino.Trim().Length > 120))
+                throw new ArgumentException("Informe um destino com até 120 caracteres para cada objetivo.");
             if (novas.Any(x => x.Valor <= 0 || x.Valor != decimal.Round(x.Valor, 2, MidpointRounding.AwayFromZero)))
                 throw new ArgumentException("Cada valor destinado a um objetivo deve ser positivo e ter no máximo duas casas decimais.");
             if (novas.Count > 0 && novas.Sum(x => x.Valor) != ValorAtual)
                 throw new ArgumentException("A soma dos valores destinados aos objetivos deve ser igual ao valor do investimento.");
 
-            AlocacoesObjetivos.Clear();
-            foreach (var (grupo, valor) in novas)
-                AlocacoesObjetivos.Add(new InvestimentoAlocacaoObjetivo(this, grupo, valor));
+            foreach (var atual in AlocacoesObjetivos.ToList())
+            {
+                var indice = novas.FindIndex(x => x.Grupo.Id == atual.GrupoObjetivoInvestimentoId
+                    && string.Equals(x.Destino.Trim(), atual.Destino, StringComparison.OrdinalIgnoreCase));
+                if (indice < 0)
+                {
+                    AlocacoesObjetivos.Remove(atual);
+                    continue;
+                }
 
-            AssociarGrupoObjetivo(novas.Count == 1 ? novas[0].Grupo : null);
+                var correspondencia = novas[indice];
+                atual.AtualizarDestino(correspondencia.Destino);
+                atual.AtualizarValorAlocado(correspondencia.Valor);
+                novas.RemoveAt(indice);
+            }
+
+            foreach (var (grupo, destino, valor) in novas)
+                AlocacoesObjetivos.Add(new InvestimentoAlocacaoObjetivo(this, grupo, destino, valor));
+
+            var todas = AlocacoesObjetivos.ToList();
+            AssociarGrupoObjetivo(todas.Count == 1 ? todas[0].GrupoObjetivoInvestimento : null);
         }
 
         private void AjustarAlocacoesObjetivos(decimal novoValor)
@@ -187,7 +205,10 @@ namespace YourMoney.Domain.Entities
                 return;
 
             var totalCentavos = decimal.ToInt64(decimal.Round(novoValor * 100m, 0, MidpointRounding.AwayFromZero));
-            var alocacoes = AlocacoesObjetivos.OrderBy(x => x.GrupoObjetivoInvestimentoId).ToList();
+            var alocacoes = AlocacoesObjetivos
+                .OrderBy(x => x.GrupoObjetivoInvestimentoId)
+                .ThenBy(x => x.Destino, StringComparer.OrdinalIgnoreCase)
+                .ToList();
             if (totalCentavos < alocacoes.Count)
                 throw new ArgumentException("O valor do investimento não comporta ao menos um centavo para cada objetivo associado.");
 

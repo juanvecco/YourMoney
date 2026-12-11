@@ -137,6 +137,58 @@ if (string.Equals(app.Configuration["APPLY_INVESTMENT_OBJECTIVE_ALLOCATIONS_MIGR
     }
 }
 
+if (string.Equals(app.Configuration["APPLY_INVESTMENT_ALLOCATION_DESTINATION_MIGRATION"], "true", StringComparison.OrdinalIgnoreCase))
+{
+    const string migration = "20261211193206_AddInvestmentAllocationDestination";
+    const string allocationsMigration = "20261211140632_AddInvestmentObjectiveAllocations";
+    await using var migrationScope = app.Services.CreateAsyncScope();
+    var financeDb = migrationScope.ServiceProvider.GetRequiredService<AppDbContext>();
+    var pendingMigrations = (await financeDb.Database.GetPendingMigrationsAsync()).ToArray();
+
+    if (pendingMigrations.Contains(migration, StringComparer.Ordinal))
+    {
+        if (pendingMigrations.Contains(allocationsMigration, StringComparer.Ordinal))
+            throw new InvalidOperationException($"A migração {allocationsMigration} precisa ser aplicada antes de {migration}.");
+
+        if (string.Equals(financeDb.Database.ProviderName, "Npgsql.EntityFrameworkCore.PostgreSQL", StringComparison.Ordinal))
+        {
+            await using var transaction = await financeDb.Database.BeginTransactionAsync();
+            await financeDb.Database.ExecuteSqlRawAsync("""
+                ALTER TABLE "tbInvestimentoAlocacaoObjetivo"
+                    ADD COLUMN IF NOT EXISTS "Destino" character varying(120);
+                """);
+            await financeDb.Database.ExecuteSqlRawAsync("""
+                UPDATE "tbInvestimentoAlocacaoObjetivo"
+                SET "Destino" = 'Destino não informado'
+                WHERE "Destino" IS NULL OR btrim("Destino") = '';
+                """);
+            await financeDb.Database.ExecuteSqlRawAsync("""
+                ALTER TABLE "tbInvestimentoAlocacaoObjetivo"
+                    ALTER COLUMN "Destino" SET NOT NULL;
+                """);
+            await financeDb.Database.ExecuteSqlRawAsync("""
+                DROP INDEX IF EXISTS "UX_InvestimentoAlocacaoObjetivo_Investimento_Objetivo";
+                """);
+            await financeDb.Database.ExecuteSqlRawAsync("""
+                CREATE UNIQUE INDEX IF NOT EXISTS "UX_InvestimentoAlocacaoObjetivo_Investimento_Objetivo_Destino"
+                    ON "tbInvestimentoAlocacaoObjetivo" ("InvestimentoId", "GrupoObjetivoInvestimentoId", "Destino");
+                """);
+            await financeDb.Database.ExecuteSqlRawAsync("""
+                INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+                VALUES ('20261211193206_AddInvestmentAllocationDestination', '10.0.14')
+                ON CONFLICT ("MigrationId") DO NOTHING;
+                """);
+            await transaction.CommitAsync();
+            app.Logger.LogInformation("Applied database migration {MigrationId} directly for PostgreSQL", migration);
+        }
+        else
+        {
+            await financeDb.Database.MigrateAsync(migration);
+            app.Logger.LogInformation("Applied database migration {MigrationId}", migration);
+        }
+    }
+}
+
 if (app.Environment.IsDevelopment())
 {
     app.UseSwaggerConfiguration();

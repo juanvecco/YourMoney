@@ -262,7 +262,9 @@ namespace YourMoney.Application.Services
                 ?? throw new KeyNotFoundException("Objetivo financeiro selecionado não está disponível.");
         }
 
-        private async Task<List<(GrupoObjetivoInvestimento Grupo, decimal Valor)>?> ValidarAlocacoesAsync(
+        private const string DestinoLegado = "Destino não informado";
+
+        private async Task<List<(GrupoObjetivoInvestimento Grupo, string Destino, decimal Valor)>?> ValidarAlocacoesAsync(
             InvestimentoWriteRequest request,
             decimal valorAtual,
             Investimento? investimentoExistente = null)
@@ -272,22 +274,25 @@ namespace YourMoney.Application.Services
                 var itens = request.AlocacoesObjetivos;
                 if (itens.Count == 0)
                     return [];
-                if (itens.Select(x => x.GrupoObjetivoId).Distinct().Count() != itens.Count)
-                    throw new ArgumentException("Cada objetivo pode aparecer uma única vez por investimento.");
                 if (itens.Any(x => x.GrupoObjetivoId == Guid.Empty
                     || x.ValorAlocado <= 0
                     || x.ValorAlocado != NormalizarDecimal(x.ValorAlocado)))
                     throw new ArgumentException("Informe um valor positivo, com até duas casas decimais, para cada objetivo.");
+                var destinos = itens.Select(x => NormalizarDestino(x.Destino)).ToArray();
+                if (itens.Select((item, index) => (item.GrupoObjetivoId, Destino: destinos[index].ToUpperInvariant()))
+                    .Distinct().Count() != itens.Count)
+                    throw new ArgumentException("Cada combinação de objetivo e destino pode aparecer uma única vez por investimento.");
                 if (itens.Sum(x => x.ValorAlocado) != valorAtual)
                     throw new ArgumentException("A soma dos valores destinados aos objetivos deve ser igual ao valor do investimento.");
 
-                var alocacoes = new List<(GrupoObjetivoInvestimento Grupo, decimal Valor)>(itens.Count);
-                foreach (var item in itens)
+                var alocacoes = new List<(GrupoObjetivoInvestimento Grupo, string Destino, decimal Valor)>(itens.Count);
+                for (var indice = 0; indice < itens.Count; indice++)
                 {
+                    var item = itens[indice];
                     var grupo = await ValidarGrupoAsync(item.GrupoObjetivoId);
                     if (grupo is null)
                         throw new KeyNotFoundException("Objetivo financeiro selecionado não está disponível.");
-                    alocacoes.Add((grupo, item.ValorAlocado));
+                    alocacoes.Add((grupo, destinos[indice], item.ValorAlocado));
                 }
                 return alocacoes;
             }
@@ -295,7 +300,7 @@ namespace YourMoney.Application.Services
             if (request.GrupoObjetivoId.HasValue)
             {
                 var grupo = await ValidarGrupoAsync(request.GrupoObjetivoId);
-                return grupo is null ? [] : [(grupo, valorAtual)];
+                return grupo is null ? [] : [(grupo, DestinoLegado, valorAtual)];
             }
 
             // Older Open Finance clients omit the allocation array. Keep and proportionally
@@ -417,12 +422,15 @@ namespace YourMoney.Application.Services
                 throw new ArgumentException("Mês de referência é obrigatório.");
             if (request.AlocacoesObjetivos is not null)
             {
-                if (request.AlocacoesObjetivos.Select(a => a.GrupoObjetivoId).Distinct().Count() != request.AlocacoesObjetivos.Count)
-                    throw new ArgumentException("Cada objetivo pode aparecer uma única vez por investimento.");
                 if (request.AlocacoesObjetivos.Any(a => a.GrupoObjetivoId == Guid.Empty
                     || a.ValorAlocado <= 0
                     || a.ValorAlocado != NormalizarDecimal(a.ValorAlocado)))
                     throw new ArgumentException("Informe um valor positivo, com até duas casas decimais, para cada objetivo.");
+                var destinos = request.AlocacoesObjetivos.Select(a => NormalizarDestino(a.Destino)).ToArray();
+                if (request.AlocacoesObjetivos.Select((item, indice) =>
+                        (item.GrupoObjetivoId, Destino: destinos[indice].ToUpperInvariant()))
+                    .Distinct().Count() != request.AlocacoesObjetivos.Count)
+                    throw new ArgumentException("Cada combinação de objetivo e destino pode aparecer uma única vez por investimento.");
                 if (request.AlocacoesObjetivos.Count > 0
                     && request.AlocacoesObjetivos.Sum(a => a.ValorAlocado) != NormalizarDecimal(request.ValorAtual))
                     throw new ArgumentException("A soma dos valores destinados aos objetivos deve ser igual ao valor do investimento.");
@@ -459,21 +467,37 @@ namespace YourMoney.Application.Services
 
         private static bool MesmoAlocacoes(Investimento investimento, InvestimentoWriteRequest request)
         {
-            var atuais = investimento.AlocacoesObjetivos.Count > 0
+            List<(Guid GrupoObjetivoInvestimentoId, string Destino, decimal ValorAlocado)> atuais = investimento.AlocacoesObjetivos.Count > 0
                 ? investimento.AlocacoesObjetivos
-                    .Select(a => (a.GrupoObjetivoInvestimentoId, a.ValorAlocado))
+                    .Select(a => (a.GrupoObjetivoInvestimentoId, Destino: a.Destino.ToUpperInvariant(), a.ValorAlocado))
                     .OrderBy(a => a.GrupoObjetivoInvestimentoId)
+                    .ThenBy(a => a.Destino, StringComparer.Ordinal)
                     .ToList()
                 : investimento.GrupoObjetivoInvestimentoId.HasValue
-                    ? [(investimento.GrupoObjetivoInvestimentoId.Value, investimento.ValorAtual)]
-                    : new List<(Guid, decimal)>();
-            var solicitadas = request.AlocacoesObjetivos is not null
-                ? request.AlocacoesObjetivos.Select(a => (a.GrupoObjetivoId, NormalizarDecimal(a.ValorAlocado)))
-                    .OrderBy(a => a.GrupoObjetivoId).ToList()
+                    ? [(investimento.GrupoObjetivoInvestimentoId.Value, Destino: DestinoLegado.ToUpperInvariant(), investimento.ValorAtual)]
+                    : new List<(Guid GrupoObjetivoInvestimentoId, string Destino, decimal ValorAlocado)>();
+            List<(Guid GrupoObjetivoId, string Destino, decimal ValorAlocado)> solicitadas = request.AlocacoesObjetivos is not null
+                ? request.AlocacoesObjetivos.Select(a => (
+                        a.GrupoObjetivoId,
+                        Destino: NormalizarDestino(a.Destino).ToUpperInvariant(),
+                        ValorAlocado: NormalizarDecimal(a.ValorAlocado)))
+                    .OrderBy(a => a.GrupoObjetivoId)
+                    .ThenBy(a => a.Destino, StringComparer.Ordinal)
+                    .ToList()
                 : request.GrupoObjetivoId.HasValue
-                    ? [(request.GrupoObjetivoId.Value, NormalizarDecimal(request.ValorAtual))]
-                    : new List<(Guid, decimal)>();
+                    ? [(request.GrupoObjetivoId.Value, Destino: DestinoLegado.ToUpperInvariant(), ValorAlocado: NormalizarDecimal(request.ValorAtual))]
+                    : new List<(Guid GrupoObjetivoId, string Destino, decimal ValorAlocado)>();
             return atuais.SequenceEqual(solicitadas);
+        }
+
+        private static string NormalizarDestino(string? destino)
+        {
+            if (string.IsNullOrWhiteSpace(destino))
+                return DestinoLegado;
+            var resultado = destino.Trim();
+            if (resultado.Length > 120)
+                throw new ArgumentException("O destino deve ter no máximo 120 caracteres.");
+            return resultado;
         }
 
         private static Guid? GrupoObjetivoLegadoSolicitado(InvestimentoWriteRequest request) =>
@@ -528,6 +552,7 @@ namespace YourMoney.Application.Services
                 {
                     GrupoObjetivoId = a.GrupoObjetivoInvestimentoId,
                     NomeObjetivo = a.GrupoObjetivoInvestimento?.Nome ?? string.Empty,
+                    Destino = a.Destino,
                     ValorAlocado = a.ValorAlocado
                 })
                 .ToList();
@@ -537,6 +562,7 @@ namespace YourMoney.Application.Services
                 {
                     GrupoObjetivoId = investimento.GrupoObjetivoInvestimentoId.Value,
                     NomeObjetivo = investimento.GrupoObjetivoInvestimento?.Nome ?? string.Empty,
+                    Destino = DestinoLegado,
                     ValorAlocado = investimento.ValorAtual
                 });
             }

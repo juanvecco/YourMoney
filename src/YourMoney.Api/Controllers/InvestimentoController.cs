@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging;
 using YourMoney.Application.DTOs;
 using YourMoney.Application.Interfaces;
 using YourMoney.Application.Services;
@@ -13,11 +14,16 @@ namespace YourMoney.Api.Controllers
     {
         private readonly IInvestimentoService _investimentoService;
         private readonly IRegraNegocioService _regras;
+        private readonly ILogger<InvestimentoController>? _logger;
 
-        public InvestimentoController(IInvestimentoService investimentoService, IRegraNegocioService regras = null)
+        public InvestimentoController(
+            IInvestimentoService investimentoService,
+            IRegraNegocioService regras = null,
+            ILogger<InvestimentoController>? logger = null)
         {
             _investimentoService = investimentoService;
             _regras = regras;
+            _logger = logger;
         }
 
         [HttpPost]
@@ -47,9 +53,9 @@ namespace YourMoney.Api.Controllers
             {
                 return NotFound(new ErroApiResponse { Code = "grupo_objetivo_indisponivel", Message = ex.Message });
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                return FalhaInesperada();
+                return FalhaInesperada(ex);
             }
         }
 
@@ -65,14 +71,14 @@ namespace YourMoney.Api.Controllers
             {
                 return NotFound(Erro("investimento_nao_encontrado", ex.Message));
             }
-            catch (Exception) { return FalhaInesperada(); }
+            catch (Exception ex) { return FalhaInesperada(ex); }
         }
 
         [HttpGet]
         public async Task<IActionResult> ListarInvestimentos()
         {
             try { return Ok(await _investimentoService.ListarAsync()); }
-            catch (Exception) { return FalhaInesperada(); }
+            catch (Exception ex) { return FalhaInesperada(ex); }
         }
 
         [HttpGet("consolidado")]
@@ -100,7 +106,7 @@ namespace YourMoney.Api.Controllers
             {
                 return NotFound(Erro("grupo_objetivo_indisponivel", ex.Message));
             }
-            catch (Exception) { return FalhaInesperada(); }
+            catch (Exception ex) { return FalhaInesperada(ex); }
         }
 
         [HttpGet("{id:guid}")]
@@ -108,7 +114,7 @@ namespace YourMoney.Api.Controllers
         {
             try { return Ok(await _investimentoService.ObterPorIdAsync(id)); }
             catch (InvalidOperationException ex) { return NotFound(Erro("investimento_nao_encontrado", ex.Message)); }
-            catch (Exception) { return FalhaInesperada(); }
+            catch (Exception ex) { return FalhaInesperada(ex); }
         }
 
         [HttpPut("{id:guid}")]
@@ -135,9 +141,9 @@ namespace YourMoney.Api.Controllers
             {
                 return NotFound(new ErroApiResponse { Code = "grupo_objetivo_indisponivel", Message = ex.Message });
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                return FalhaInesperada();
+                return FalhaInesperada(ex);
             }
         }
 
@@ -147,7 +153,7 @@ namespace YourMoney.Api.Controllers
             if (mes is < 1 or > 12 || ano is < 1900 or > 9999)
                 return BadRequest(Erro("referencia_invalida", "Informe um mês e ano de referência válidos."));
             try { return Ok(await _investimentoService.ObterPorMesAnoAsync(mes, ano)); }
-            catch (Exception) { return FalhaInesperada(); }
+            catch (Exception ex) { return FalhaInesperada(ex); }
         }
 
         private static ErroApiResponse Erro(string code, string message) => new() { Code = code, Message = message };
@@ -168,8 +174,9 @@ namespace YourMoney.Api.Controllers
             return null;
         }
 
-        private ObjectResult FalhaInesperada()
+        private ObjectResult FalhaInesperada(Exception exception)
         {
+            _logger?.LogError(exception, "Falha inesperada ao processar investimentos. Rota: {Path}", Request.Path);
             return StatusCode(
                 StatusCodes.Status500InternalServerError,
                 new ErroApiResponse

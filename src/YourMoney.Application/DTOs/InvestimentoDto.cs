@@ -77,6 +77,7 @@ namespace YourMoney.Application.DTOs
     public sealed class InvestimentoAlocacaoObjetivoRequest
     {
         public Guid GrupoObjetivoId { get; set; }
+        public string? Destino { get; set; }
         public decimal ValorAlocado { get; set; }
     }
 
@@ -84,6 +85,7 @@ namespace YourMoney.Application.DTOs
     {
         public Guid GrupoObjetivoId { get; set; }
         public string NomeObjetivo { get; set; } = string.Empty;
+        public string Destino { get; set; } = "Destino não informado";
         public decimal ValorAlocado { get; set; }
     }
 

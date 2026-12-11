@@ -126,16 +126,15 @@ public sealed class GrupoObjetivoInvestimentoRepository : IGrupoObjetivoInvestim
                 foreach (var investimento in vinculados)
                 {
                     var alocacoes = AlocacoesAtuais(investimento);
-                    var existente = alocacoes.FirstOrDefault(a => a.Grupo.Id == destino.Id);
-                    if (existente.Grupo is null)
-                        alocacoes.Add((destino, 0m));
                     var transferidas = alocacoes
-                        .Where(a => a.Grupo.Id != origem.Id)
-                        .Select(a => (a.Grupo, a.Valor + (a.Grupo.Id == destino.Id
-                            ? alocacoes.Where(origemAlocacao => origemAlocacao.Grupo.Id == origem.Id).Sum(origemAlocacao => origemAlocacao.Valor)
-                            : 0m)))
+                        .Select(a => (Grupo: a.Grupo.Id == origem.Id ? destino : a.Grupo, a.Destino, a.Valor))
+                        .GroupBy(a => (a.Grupo.Id, Destino: a.Destino.Trim().ToUpperInvariant()))
+                        .Select(grupo => (
+                            Grupo: grupo.First().Grupo,
+                            Destino: grupo.First().Destino,
+                            Valor: grupo.Sum(a => a.Valor)))
                         .ToList();
-                    investimento.SubstituirAlocacoesObjetivos(transferidas);
+                    investimento.SubstituirAlocacoesObjetivos(Distribuir(investimento.ValorAtual, transferidas));
                 }
             }
 
@@ -156,20 +155,20 @@ public sealed class GrupoObjetivoInvestimentoRepository : IGrupoObjetivoInvestim
         }
     }
 
-    private static List<(GrupoObjetivoInvestimento Grupo, decimal Valor)> AlocacoesAtuais(Investimento investimento)
+    private static List<(GrupoObjetivoInvestimento Grupo, string Destino, decimal Valor)> AlocacoesAtuais(Investimento investimento)
     {
         if (investimento.AlocacoesObjetivos.Count > 0)
             return investimento.AlocacoesObjetivos
-                .Select(a => (a.GrupoObjetivoInvestimento, a.ValorAlocado))
+                .Select(a => (a.GrupoObjetivoInvestimento, a.Destino, a.ValorAlocado))
                 .ToList();
         return investimento.GrupoObjetivoInvestimento is null
             ? []
-            : [(investimento.GrupoObjetivoInvestimento, investimento.ValorAtual)];
+            : [(investimento.GrupoObjetivoInvestimento, "Destino não informado", investimento.ValorAtual)];
     }
 
-    private static List<(GrupoObjetivoInvestimento Grupo, decimal Valor)> Distribuir(
+    private static List<(GrupoObjetivoInvestimento Grupo, string Destino, decimal Valor)> Distribuir(
         decimal total,
-        List<(GrupoObjetivoInvestimento Grupo, decimal Valor)> alocacoes)
+        List<(GrupoObjetivoInvestimento Grupo, string Destino, decimal Valor)> alocacoes)
     {
         var totalCentavos = decimal.ToInt64(decimal.Round(total * 100m, 0, MidpointRounding.AwayFromZero));
         if (totalCentavos < alocacoes.Count)
@@ -183,22 +182,24 @@ public sealed class GrupoObjetivoInvestimentoRepository : IGrupoObjetivoInvestim
         {
             var exato = centavosDistribuiveis * a.Valor / totalOriginal;
             var inteiros = decimal.ToInt64(decimal.Floor(exato));
-            return (a.Grupo, Centavos: inteiros + 1, Resto: exato - inteiros);
+            return (a.Grupo, a.Destino, Centavos: inteiros + 1, Resto: exato - inteiros);
         }).ToList();
         var restante = centavosDistribuiveis - partes.Sum(a => a.Centavos - 1);
-        var maioresRestos = partes.OrderByDescending(a => a.Resto).ThenBy(a => a.Grupo.Id).ToList();
+        var maioresRestos = partes.OrderByDescending(a => a.Resto).ThenBy(a => a.Grupo.Id)
+            .ThenBy(a => a.Destino, StringComparer.OrdinalIgnoreCase).ToList();
         for (var i = 0L; i < restante; i++)
         {
             var indice = (int)i;
-            maioresRestos[indice] = (maioresRestos[indice].Grupo,
+            maioresRestos[indice] = (maioresRestos[indice].Grupo, maioresRestos[indice].Destino,
                 maioresRestos[indice].Centavos + 1,
                 maioresRestos[indice].Resto);
         }
 
         return alocacoes.Select(a =>
         {
-            var parte = maioresRestos.First(p => p.Grupo.Id == a.Grupo.Id);
-            return (a.Grupo, parte.Centavos / 100m);
+            var parte = maioresRestos.First(p => p.Grupo.Id == a.Grupo.Id
+                && string.Equals(p.Destino, a.Destino, StringComparison.OrdinalIgnoreCase));
+            return (a.Grupo, a.Destino, parte.Centavos / 100m);
         }).ToList();
     }
 

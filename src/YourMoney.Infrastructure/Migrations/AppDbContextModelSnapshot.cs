@@ -610,6 +610,11 @@ namespace YourMoney.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("Destino")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
                     b.Property<Guid>("GrupoObjetivoInvestimentoId")
                         .HasColumnType("uniqueidentifier");
 
@@ -630,11 +635,11 @@ namespace YourMoney.Infrastructure.Migrations
 
                     b.HasIndex("GrupoObjetivoInvestimentoId", "UsuarioId");
 
-                    b.HasIndex("InvestimentoId", "GrupoObjetivoInvestimentoId")
-                        .IsUnique()
-                        .HasDatabaseName("UX_InvestimentoAlocacaoObjetivo_Investimento_Objetivo");
-
                     b.HasIndex("InvestimentoId", "UsuarioId");
+
+                    b.HasIndex("InvestimentoId", "GrupoObjetivoInvestimentoId", "Destino")
+                        .IsUnique()
+                        .HasDatabaseName("UX_InvestimentoAlocacaoObjetivo_Investimento_Objetivo_Destino");
 
                     b.ToTable("tbInvestimentoAlocacaoObjetivo", null, t =>
                         {

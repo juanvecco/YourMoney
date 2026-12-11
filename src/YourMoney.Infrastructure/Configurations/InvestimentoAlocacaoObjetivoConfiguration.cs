@@ -13,6 +13,7 @@ public sealed class InvestimentoAlocacaoObjetivoConfiguration : IEntityTypeConfi
             "[ValorAlocado] > 0"));
         builder.HasKey(x => x.Id);
         builder.Property(x => x.ValorAlocado).HasColumnType("decimal(18,2)").IsRequired();
+        builder.Property(x => x.Destino).HasMaxLength(120).IsRequired();
 
         builder.HasOne(x => x.Investimento)
             .WithMany(x => x.AlocacoesObjetivos)
@@ -26,8 +27,8 @@ public sealed class InvestimentoAlocacaoObjetivoConfiguration : IEntityTypeConfi
             .HasPrincipalKey(x => new { x.Id, x.UsuarioId })
             .OnDelete(DeleteBehavior.Restrict);
 
-        builder.HasIndex(x => new { x.InvestimentoId, x.GrupoObjetivoInvestimentoId })
+        builder.HasIndex(x => new { x.InvestimentoId, x.GrupoObjetivoInvestimentoId, x.Destino })
             .IsUnique()
-            .HasDatabaseName("UX_InvestimentoAlocacaoObjetivo_Investimento_Objetivo");
+            .HasDatabaseName("UX_InvestimentoAlocacaoObjetivo_Investimento_Objetivo_Destino");
     }
 }
