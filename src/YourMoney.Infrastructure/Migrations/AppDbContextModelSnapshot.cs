@@ -604,6 +604,44 @@ namespace YourMoney.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("YourMoney.Domain.Entities.InvestimentoAlocacaoObjetivo", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("GrupoObjetivoInvestimentoId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("InvestimentoId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("UsuarioId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<decimal>("ValorAlocado")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UsuarioId");
+
+                    b.HasIndex("GrupoObjetivoInvestimentoId", "UsuarioId");
+
+                    b.HasIndex("InvestimentoId", "GrupoObjetivoInvestimentoId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_InvestimentoAlocacaoObjetivo_Investimento_Objetivo");
+
+                    b.HasIndex("InvestimentoId", "UsuarioId");
+
+                    b.ToTable("tbInvestimentoAlocacaoObjetivo", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_InvestimentoAlocacaoObjetivo_ValorAlocado", "[ValorAlocado] > 0");
+                        });
+                });
+
             modelBuilder.Entity("YourMoney.Domain.Entities.Meta", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1485,6 +1523,27 @@ namespace YourMoney.Infrastructure.Migrations
                     b.Navigation("ReceitaRecorrente");
                 });
 
+            modelBuilder.Entity("YourMoney.Domain.Entities.InvestimentoAlocacaoObjetivo", b =>
+                {
+                    b.HasOne("YourMoney.Domain.Entities.GrupoObjetivoInvestimento", "GrupoObjetivoInvestimento")
+                        .WithMany("AlocacoesInvestimentos")
+                        .HasForeignKey("GrupoObjetivoInvestimentoId", "UsuarioId")
+                        .HasPrincipalKey("Id", "UsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("YourMoney.Domain.Entities.Investimento", "Investimento")
+                        .WithMany("AlocacoesObjetivos")
+                        .HasForeignKey("InvestimentoId", "UsuarioId")
+                        .HasPrincipalKey("Id", "UsuarioId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("GrupoObjetivoInvestimento");
+
+                    b.Navigation("Investimento");
+                });
+
             modelBuilder.Entity("YourMoney.Domain.Entities.Meta", b =>
                 {
                     b.HasOne("YourMoney.Domain.Entities.Categoria", "Categoria")
@@ -1642,6 +1701,8 @@ namespace YourMoney.Infrastructure.Migrations
 
             modelBuilder.Entity("YourMoney.Domain.Entities.GrupoObjetivoInvestimento", b =>
                 {
+                    b.Navigation("AlocacoesInvestimentos");
+
                     b.Navigation("Aportes");
 
                     b.Navigation("Investimentos");
@@ -1649,6 +1710,11 @@ namespace YourMoney.Infrastructure.Migrations
                     b.Navigation("MetasMensais");
 
                     b.Navigation("Subobjetivos");
+                });
+
+            modelBuilder.Entity("YourMoney.Domain.Entities.Investimento", b =>
+                {
+                    b.Navigation("AlocacoesObjetivos");
                 });
 
             modelBuilder.Entity("YourMoney.Domain.Entities.MetaMensal", b =>

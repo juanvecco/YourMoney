@@ -52,7 +52,7 @@ namespace YourMoney.Application.Services
                 return ResolverRepeticao(existente, request);
 
             await ValidarNovaAssociacaoAsync(request.ReceitaRecorrenteId);
-            var grupo = await ValidarGrupoAsync(request.GrupoObjetivoId);
+            var alocacoes = await ValidarAlocacoesAsync(request, NormalizarDecimal(request.ValorAtual));
             var tipoAtivo = LerTipoAtivo(request.TipoAtivo);
             var investimento = new Investimento(
                 request.Nome!,
@@ -66,13 +66,13 @@ namespace YourMoney.Application.Services
                 usuarioId,
                 request.ReceitaRecorrenteId,
                 request.OperacaoId,
-                request.GrupoObjetivoId,
+                null,
                 tipoAtivo);
             investimento.AtualizarCodigoAtivo(request.CodigoAtivo);
             investimento.AtualizarIsin(request.Isin);
             investimento.AtualizarPrecoUnitarioAtual(request.PrecoUnitarioAtual.HasValue
                 ? NormalizarPrecisaoAtivo(request.PrecoUnitarioAtual.Value) : null);
-            investimento.AssociarGrupoObjetivo(grupo);
+            investimento.SubstituirAlocacoesObjetivos(alocacoes ?? []);
 
             var persistido = await _investimentoRepository.AdicionarIdempotenteAsync(investimento);
             if (persistido.Id != investimento.Id)
@@ -88,9 +88,7 @@ namespace YourMoney.Application.Services
 
             if (request.ReceitaRecorrenteId != investimento.ReceitaRecorrenteId)
                 await ValidarNovaAssociacaoAsync(request.ReceitaRecorrenteId);
-            GrupoObjetivoInvestimento? grupo = investimento.GrupoObjetivoInvestimento;
-            if (request.GrupoObjetivoId != investimento.GrupoObjetivoInvestimentoId)
-                grupo = await ValidarGrupoAsync(request.GrupoObjetivoId);
+            var alocacoes = await ValidarAlocacoesAsync(request, NormalizarDecimal(request.ValorAtual), investimento);
             var tipoAtivo = LerTipoAtivo(request.TipoAtivo);
 
             investimento.AtualizarNome(request.Nome!);
@@ -106,7 +104,8 @@ namespace YourMoney.Application.Services
             investimento.AtualizarData(request.DataInvestimento);
             investimento.AtualizarMesReferencia(request.MesReferencia);
             investimento.DefinirReceitaRecorrente(request.ReceitaRecorrenteId);
-            investimento.AssociarGrupoObjetivo(grupo);
+            if (alocacoes is not null)
+                investimento.SubstituirAlocacoesObjetivos(alocacoes);
             investimento.ClassificarTipoAtivo(tipoAtivo);
 
             await _investimentoRepository.AtualizarAsync(investimento);
@@ -171,9 +170,9 @@ namespace YourMoney.Application.Services
 
             IEnumerable<Investimento> consulta = investimentos;
             if (filtro.GrupoObjetivoId.HasValue)
-                consulta = consulta.Where(i => i.GrupoObjetivoInvestimentoId == filtro.GrupoObjetivoId.Value);
+                consulta = consulta.Where(i => ValorAlocado(i, filtro.GrupoObjetivoId.Value) > 0);
             else if (filtro.SemGrupo)
-                consulta = consulta.Where(i => i.GrupoObjetivoInvestimentoId == null);
+                consulta = consulta.Where(i => i.AlocacoesObjetivos.Count == 0 && i.GrupoObjetivoInvestimentoId == null);
 
             if (tipoAtivoFiltro.HasValue)
                 consulta = consulta.Where(i => i.TipoAtivo == tipoAtivoFiltro.Value);
@@ -188,25 +187,15 @@ namespace YourMoney.Application.Services
             return new CarteiraInvestimentosConsolidadaResponse
             {
                 TotalInvestido = investimentos.Sum(i => i.ValorAtual),
-                TotalFiltrado = filtrados.Sum(i => i.ValorAtual),
+                TotalFiltrado = filtro.GrupoObjetivoId.HasValue
+                    ? filtrados.Sum(i => ValorAlocado(i, filtro.GrupoObjetivoId.Value))
+                    : filtrados.Sum(i => i.ValorAtual),
                 Itens = filtrados.Select(Mapear).ToList(),
                 Reservas = rendas.Select(r => MapearReserva(
                     r,
                     acumulados.GetValueOrDefault(r.Id),
                     mesAtual)).ToList(),
-                SubtotaisPorGrupo = filtrados
-                    .GroupBy(i => new { i.GrupoObjetivoInvestimentoId, Nome = i.GrupoObjetivoInvestimento?.Nome ?? "Sem grupo" })
-                    .Select(g => new SubtotalGrupoInvestimentoResponse
-                    {
-                        GrupoObjetivoId = g.Key.GrupoObjetivoInvestimentoId,
-                        Nome = g.Key.Nome,
-                        QuantidadeInvestimentos = g.Count(),
-                        ValorAtual = g.Sum(i => i.ValorAtual)
-                    })
-                    .OrderBy(g => g.GrupoObjetivoId == null ? 1 : 0)
-                    .ThenBy(g => g.Nome)
-                    .ThenBy(g => g.GrupoObjetivoId)
-                    .ToList(),
+                SubtotaisPorGrupo = CalcularSubtotaisPorGrupo(filtrados),
                 SubtotaisPorTipoAtivo = filtrados
                     .GroupBy(i => i.TipoAtivo)
                     .Select(g => new SubtotalTipoAtivoInvestimentoResponse
@@ -269,8 +258,100 @@ namespace YourMoney.Application.Services
         {
             if (!grupoObjetivoId.HasValue)
                 return null;
-            return await _grupoRepository.ObterAsync(grupoObjetivoId.Value, _currentUserService.UserId, false)
+            return await _grupoRepository.ObterAsync(grupoObjetivoId.Value, _currentUserService.UserId, true)
                 ?? throw new KeyNotFoundException("Objetivo financeiro selecionado não está disponível.");
+        }
+
+        private async Task<List<(GrupoObjetivoInvestimento Grupo, decimal Valor)>?> ValidarAlocacoesAsync(
+            InvestimentoWriteRequest request,
+            decimal valorAtual,
+            Investimento? investimentoExistente = null)
+        {
+            if (request.AlocacoesObjetivos is not null)
+            {
+                var itens = request.AlocacoesObjetivos;
+                if (itens.Count == 0)
+                    return [];
+                if (itens.Select(x => x.GrupoObjetivoId).Distinct().Count() != itens.Count)
+                    throw new ArgumentException("Cada objetivo pode aparecer uma única vez por investimento.");
+                if (itens.Any(x => x.GrupoObjetivoId == Guid.Empty
+                    || x.ValorAlocado <= 0
+                    || x.ValorAlocado != NormalizarDecimal(x.ValorAlocado)))
+                    throw new ArgumentException("Informe um valor positivo, com até duas casas decimais, para cada objetivo.");
+                if (itens.Sum(x => x.ValorAlocado) != valorAtual)
+                    throw new ArgumentException("A soma dos valores destinados aos objetivos deve ser igual ao valor do investimento.");
+
+                var alocacoes = new List<(GrupoObjetivoInvestimento Grupo, decimal Valor)>(itens.Count);
+                foreach (var item in itens)
+                {
+                    var grupo = await ValidarGrupoAsync(item.GrupoObjetivoId);
+                    if (grupo is null)
+                        throw new KeyNotFoundException("Objetivo financeiro selecionado não está disponível.");
+                    alocacoes.Add((grupo, item.ValorAlocado));
+                }
+                return alocacoes;
+            }
+
+            if (request.GrupoObjetivoId.HasValue)
+            {
+                var grupo = await ValidarGrupoAsync(request.GrupoObjetivoId);
+                return grupo is null ? [] : [(grupo, valorAtual)];
+            }
+
+            // Older Open Finance clients omit the allocation array. Keep and proportionally
+            // adjust multi-objective allocations when they only refresh market values.
+            if (investimentoExistente is not null
+                && !investimentoExistente.GrupoObjetivoInvestimentoId.HasValue
+                && investimentoExistente.AlocacoesObjetivos.Count > 0)
+                return null;
+
+            return [];
+        }
+
+        private static decimal ValorAlocado(Investimento investimento, Guid grupoObjetivoId)
+        {
+            if (investimento.AlocacoesObjetivos.Count > 0)
+                return investimento.AlocacoesObjetivos
+                    .Where(a => a.GrupoObjetivoInvestimentoId == grupoObjetivoId)
+                    .Sum(a => a.ValorAlocado);
+            return investimento.GrupoObjetivoInvestimentoId == grupoObjetivoId ? investimento.ValorAtual : 0m;
+        }
+
+        private static List<SubtotalGrupoInvestimentoResponse> CalcularSubtotaisPorGrupo(List<Investimento> investimentos)
+        {
+            var itens = new List<(Guid? GrupoId, string Nome, Guid InvestimentoId, decimal Valor)>();
+            foreach (var investimento in investimentos)
+            {
+                if (investimento.AlocacoesObjetivos.Count > 0)
+                {
+                    itens.AddRange(investimento.AlocacoesObjetivos.Select(a => (
+                        (Guid?)a.GrupoObjetivoInvestimentoId,
+                        a.GrupoObjetivoInvestimento?.Nome ?? "Objetivo",
+                        investimento.Id,
+                        a.ValorAlocado)));
+                }
+                else
+                {
+                    itens.Add((investimento.GrupoObjetivoInvestimentoId,
+                        investimento.GrupoObjetivoInvestimento?.Nome ?? "Sem grupo",
+                        investimento.Id,
+                        investimento.ValorAtual));
+                }
+            }
+
+            return itens
+                .GroupBy(x => new { x.GrupoId, x.Nome })
+                .Select(g => new SubtotalGrupoInvestimentoResponse
+                {
+                    GrupoObjetivoId = g.Key.GrupoId,
+                    Nome = g.Key.Nome,
+                    QuantidadeInvestimentos = g.Select(x => x.InvestimentoId).Distinct().Count(),
+                    ValorAtual = g.Sum(x => x.Valor)
+                })
+                .OrderBy(g => g.GrupoObjetivoId == null ? 1 : 0)
+                .ThenBy(g => g.Nome)
+                .ThenBy(g => g.GrupoObjetivoId)
+                .ToList();
         }
 
         private static TipoAtivo? LerTipoAtivo(string? codigo)
@@ -334,6 +415,18 @@ namespace YourMoney.Application.Services
                 throw new ArgumentException("Data do investimento é obrigatória.");
             if (request.MesReferencia == default)
                 throw new ArgumentException("Mês de referência é obrigatório.");
+            if (request.AlocacoesObjetivos is not null)
+            {
+                if (request.AlocacoesObjetivos.Select(a => a.GrupoObjetivoId).Distinct().Count() != request.AlocacoesObjetivos.Count)
+                    throw new ArgumentException("Cada objetivo pode aparecer uma única vez por investimento.");
+                if (request.AlocacoesObjetivos.Any(a => a.GrupoObjetivoId == Guid.Empty
+                    || a.ValorAlocado <= 0
+                    || a.ValorAlocado != NormalizarDecimal(a.ValorAlocado)))
+                    throw new ArgumentException("Informe um valor positivo, com até duas casas decimais, para cada objetivo.");
+                if (request.AlocacoesObjetivos.Count > 0
+                    && request.AlocacoesObjetivos.Sum(a => a.ValorAlocado) != NormalizarDecimal(request.ValorAtual))
+                    throw new ArgumentException("A soma dos valores destinados aos objetivos deve ser igual ao valor do investimento.");
+            }
         }
 
         private static CriarInvestimentoResponse ResolverRepeticao(Investimento existente, CriarInvestimentoRequest request)
@@ -359,9 +452,36 @@ namespace YourMoney.Application.Services
                 && investimento.DataInvestimento == request.DataInvestimento.Date
                 && investimento.MesReferencia == mes
                 && investimento.ReceitaRecorrenteId == request.ReceitaRecorrenteId
-                && investimento.GrupoObjetivoInvestimentoId == request.GrupoObjetivoId
+                && investimento.GrupoObjetivoInvestimentoId == GrupoObjetivoLegadoSolicitado(request)
+                && MesmoAlocacoes(investimento, request)
                 && investimento.TipoAtivo == LerTipoAtivo(request.TipoAtivo);
         }
+
+        private static bool MesmoAlocacoes(Investimento investimento, InvestimentoWriteRequest request)
+        {
+            var atuais = investimento.AlocacoesObjetivos.Count > 0
+                ? investimento.AlocacoesObjetivos
+                    .Select(a => (a.GrupoObjetivoInvestimentoId, a.ValorAlocado))
+                    .OrderBy(a => a.GrupoObjetivoInvestimentoId)
+                    .ToList()
+                : investimento.GrupoObjetivoInvestimentoId.HasValue
+                    ? [(investimento.GrupoObjetivoInvestimentoId.Value, investimento.ValorAtual)]
+                    : new List<(Guid, decimal)>();
+            var solicitadas = request.AlocacoesObjetivos is not null
+                ? request.AlocacoesObjetivos.Select(a => (a.GrupoObjetivoId, NormalizarDecimal(a.ValorAlocado)))
+                    .OrderBy(a => a.GrupoObjetivoId).ToList()
+                : request.GrupoObjetivoId.HasValue
+                    ? [(request.GrupoObjetivoId.Value, NormalizarDecimal(request.ValorAtual))]
+                    : new List<(Guid, decimal)>();
+            return atuais.SequenceEqual(solicitadas);
+        }
+
+        private static Guid? GrupoObjetivoLegadoSolicitado(InvestimentoWriteRequest request) =>
+            request.AlocacoesObjetivos is null
+                ? request.GrupoObjetivoId
+                : request.AlocacoesObjetivos.Count == 1
+                    ? request.AlocacoesObjetivos[0].GrupoObjetivoId
+                    : null;
 
         private static decimal NormalizarDecimal(decimal valor) =>
             decimal.Round(valor, 2, MidpointRounding.AwayFromZero);
@@ -403,6 +523,23 @@ namespace YourMoney.Application.Services
             response.ReceitaRecorrenteId = investimento.ReceitaRecorrenteId;
             response.GrupoObjetivoId = investimento.GrupoObjetivoInvestimentoId;
             response.TipoAtivo = investimento.TipoAtivo?.ToString();
+            response.AlocacoesObjetivos = investimento.AlocacoesObjetivos
+                .Select(a => new InvestimentoAlocacaoObjetivoResponse
+                {
+                    GrupoObjetivoId = a.GrupoObjetivoInvestimentoId,
+                    NomeObjetivo = a.GrupoObjetivoInvestimento?.Nome ?? string.Empty,
+                    ValorAlocado = a.ValorAlocado
+                })
+                .ToList();
+            if (response.AlocacoesObjetivos.Count == 0 && investimento.GrupoObjetivoInvestimentoId.HasValue)
+            {
+                response.AlocacoesObjetivos.Add(new InvestimentoAlocacaoObjetivoResponse
+                {
+                    GrupoObjetivoId = investimento.GrupoObjetivoInvestimentoId.Value,
+                    NomeObjetivo = investimento.GrupoObjetivoInvestimento?.Nome ?? string.Empty,
+                    ValorAlocado = investimento.ValorAtual
+                });
+            }
             if (investimento.GrupoObjetivoInvestimento != null)
             {
                 response.GrupoObjetivo = new GrupoObjetivoResumoResponse

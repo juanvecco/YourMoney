@@ -22,6 +22,7 @@ namespace YourMoney.Domain.Entities
         public Guid? OperacaoId { get; private set; }
         public Guid? GrupoObjetivoInvestimentoId { get; private set; }
         public virtual GrupoObjetivoInvestimento? GrupoObjetivoInvestimento { get; private set; }
+        public virtual ICollection<InvestimentoAlocacaoObjetivo> AlocacoesObjetivos { get; private set; } = new List<InvestimentoAlocacaoObjetivo>();
         public TipoAtivo? TipoAtivo { get; private set; }
 
         private Investimento() { }
@@ -159,7 +160,65 @@ namespace YourMoney.Domain.Entities
         {
             if (novoValor <= 0)
                 throw new ArgumentException("Valor atual deve ser maior que zero.");
+            AjustarAlocacoesObjetivos(novoValor);
             ValorAtual = novoValor;
+        }
+
+        public void SubstituirAlocacoesObjetivos(IEnumerable<(GrupoObjetivoInvestimento Grupo, decimal Valor)> alocacoes)
+        {
+            var novas = alocacoes?.ToList() ?? new List<(GrupoObjetivoInvestimento Grupo, decimal Valor)>();
+            if (novas.Select(x => x.Grupo.Id).Distinct().Count() != novas.Count)
+                throw new ArgumentException("Cada objetivo pode aparecer uma única vez por investimento.");
+            if (novas.Any(x => x.Valor <= 0 || x.Valor != decimal.Round(x.Valor, 2, MidpointRounding.AwayFromZero)))
+                throw new ArgumentException("Cada valor destinado a um objetivo deve ser positivo e ter no máximo duas casas decimais.");
+            if (novas.Count > 0 && novas.Sum(x => x.Valor) != ValorAtual)
+                throw new ArgumentException("A soma dos valores destinados aos objetivos deve ser igual ao valor do investimento.");
+
+            AlocacoesObjetivos.Clear();
+            foreach (var (grupo, valor) in novas)
+                AlocacoesObjetivos.Add(new InvestimentoAlocacaoObjetivo(this, grupo, valor));
+
+            AssociarGrupoObjetivo(novas.Count == 1 ? novas[0].Grupo : null);
+        }
+
+        private void AjustarAlocacoesObjetivos(decimal novoValor)
+        {
+            if (AlocacoesObjetivos.Count == 0)
+                return;
+
+            var totalCentavos = decimal.ToInt64(decimal.Round(novoValor * 100m, 0, MidpointRounding.AwayFromZero));
+            var alocacoes = AlocacoesObjetivos.OrderBy(x => x.GrupoObjetivoInvestimentoId).ToList();
+            if (totalCentavos < alocacoes.Count)
+                throw new ArgumentException("O valor do investimento não comporta ao menos um centavo para cada objetivo associado.");
+
+            var totalAnterior = alocacoes.Sum(x => x.ValorAlocado);
+            if (totalAnterior <= 0)
+                return;
+
+            var centavosDistribuiveis = totalCentavos - alocacoes.Count;
+            var partes = alocacoes.Select(x =>
+            {
+                var exato = centavosDistribuiveis * x.ValorAlocado / totalAnterior;
+                var centavos = decimal.ToInt64(decimal.Floor(exato));
+                return (Alocacao: x, Centavos: centavos + 1, Resto: exato - centavos);
+            }).ToList();
+            var restantes = centavosDistribuiveis - partes.Sum(x => x.Centavos - 1);
+            var maioresRestos = partes.OrderByDescending(x => x.Resto)
+                .ThenBy(x => x.Alocacao.GrupoObjetivoInvestimentoId)
+                .ToList();
+            for (var i = 0L; i < restantes; i++)
+            {
+                var indice = (int)(i % maioresRestos.Count);
+                maioresRestos[indice] = (maioresRestos[indice].Alocacao,
+                    maioresRestos[indice].Centavos + 1,
+                    maioresRestos[indice].Resto);
+            }
+
+            foreach (var parte in partes)
+            {
+                var alocacao = maioresRestos.First(x => x.Alocacao == parte.Alocacao);
+                parte.Alocacao.AtualizarValorAlocado(alocacao.Centavos / 100m);
+            }
         }
 
         public void AtualizarData(DateTime data)

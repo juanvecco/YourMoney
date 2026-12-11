@@ -19,6 +19,7 @@ public class GrupoObjetivoInvestimento : BaseEntity
     public DateTime? ArquivadoEm { get; private set; }
     public byte[] Versao { get; private set; } = Array.Empty<byte>();
     public virtual ICollection<Investimento> Investimentos { get; private set; } = new List<Investimento>();
+    public virtual ICollection<InvestimentoAlocacaoObjetivo> AlocacoesInvestimentos { get; private set; } = new List<InvestimentoAlocacaoObjetivo>();
     public virtual ICollection<MetaMensal> MetasMensais { get; private set; } = new List<MetaMensal>();
     public virtual ICollection<AporteObjetivoInvestimento> Aportes { get; private set; } = new List<AporteObjetivoInvestimento>();
 

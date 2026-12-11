@@ -18,6 +18,7 @@ namespace YourMoney.Application.DTOs
         public bool Ativo { get; set; }
         public Guid? ReceitaRecorrenteId { get; set; }
         public Guid? GrupoObjetivoId { get; set; }
+        public List<InvestimentoAlocacaoObjetivoRequest>? AlocacoesObjetivos { get; set; }
         public string? TipoAtivo { get; set; }
     }
 
@@ -36,6 +37,7 @@ namespace YourMoney.Application.DTOs
         public DateTime MesReferencia { get; set; }
         public Guid? ReceitaRecorrenteId { get; set; }
         public Guid? GrupoObjetivoId { get; set; }
+        public List<InvestimentoAlocacaoObjetivoRequest>? AlocacoesObjetivos { get; set; }
         public string? TipoAtivo { get; set; }
     }
 
@@ -68,7 +70,21 @@ namespace YourMoney.Application.DTOs
         public ReservaAssociadaInvestimentoResponse? ReservaAssociada { get; set; }
         public Guid? GrupoObjetivoId { get; set; }
         public GrupoObjetivoResumoResponse? GrupoObjetivo { get; set; }
+        public List<InvestimentoAlocacaoObjetivoResponse> AlocacoesObjetivos { get; set; } = new();
         public string? TipoAtivo { get; set; }
+    }
+
+    public sealed class InvestimentoAlocacaoObjetivoRequest
+    {
+        public Guid GrupoObjetivoId { get; set; }
+        public decimal ValorAlocado { get; set; }
+    }
+
+    public sealed class InvestimentoAlocacaoObjetivoResponse
+    {
+        public Guid GrupoObjetivoId { get; set; }
+        public string NomeObjetivo { get; set; } = string.Empty;
+        public decimal ValorAlocado { get; set; }
     }
 
     public class CriarInvestimentoResponse : InvestimentoResponse

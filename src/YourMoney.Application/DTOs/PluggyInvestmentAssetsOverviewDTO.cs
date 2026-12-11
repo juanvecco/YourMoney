@@ -73,6 +73,7 @@ public sealed class PluggyInvestmentAssetCandidateDTO
     public DateTime? MesReferencia { get; set; }
     public Guid? ReceitaRecorrenteId { get; set; }
     public Guid? GrupoObjetivoId { get; set; }
+    public List<InvestimentoAlocacaoObjetivoResponse> AlocacoesObjetivos { get; set; } = [];
     public string? TipoAtivo { get; set; }
     public bool CanReplace { get; set; }
     public string? CannotReplaceReason { get; set; }

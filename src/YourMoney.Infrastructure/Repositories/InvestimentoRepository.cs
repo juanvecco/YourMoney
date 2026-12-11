@@ -23,6 +23,8 @@ namespace YourMoney.Infrastructure.Repositories
         {
             return await _context.Investimentos
                 .Include(i => i.GrupoObjetivoInvestimento)
+                .Include(i => i.AlocacoesObjetivos)
+                    .ThenInclude(a => a.GrupoObjetivoInvestimento)
                 .Include(i => i.ReceitaRecorrente)
                     .ThenInclude(r => r!.ContaFinanceira)
                 .FirstOrDefaultAsync(i => i.Id == id && i.UsuarioId == usuarioId);
@@ -38,6 +40,9 @@ namespace YourMoney.Infrastructure.Repositories
         public async Task<List<Investimento>> GetAllAsync(string usuarioId)
         {
             return await _context.Investimentos
+                .Include(i => i.GrupoObjetivoInvestimento)
+                .Include(i => i.AlocacoesObjetivos)
+                    .ThenInclude(a => a.GrupoObjetivoInvestimento)
                 .Where(i => i.UsuarioId == usuarioId)
                 .OrderByDescending(i => i.DataInvestimento)
                 .ToListAsync();
@@ -104,7 +109,8 @@ namespace YourMoney.Infrastructure.Repositories
 
         public async Task AtualizarAsync(Investimento investimento)
         {
-            _context.Investimentos.Update(investimento);
+            if (_context.Entry(investimento).State == EntityState.Detached)
+                _context.Investimentos.Update(investimento);
             await _context.SaveChangesAsync();
         }
 
@@ -203,6 +209,8 @@ namespace YourMoney.Infrastructure.Repositories
         {
             return await _context.Investimentos
                 .Include(i => i.GrupoObjetivoInvestimento)
+                .Include(i => i.AlocacoesObjetivos)
+                    .ThenInclude(a => a.GrupoObjetivoInvestimento)
                 .Include(i => i.ReceitaRecorrente)
                     .ThenInclude(r => r!.ContaFinanceira)
                 .Where(r => r.UsuarioId == usuarioId
@@ -228,6 +236,8 @@ namespace YourMoney.Infrastructure.Repositories
             return await _context.Investimentos
                 .AsNoTracking()
                 .Include(i => i.GrupoObjetivoInvestimento)
+                .Include(i => i.AlocacoesObjetivos)
+                    .ThenInclude(a => a.GrupoObjetivoInvestimento)
                 .Include(i => i.ReceitaRecorrente)
                     .ThenInclude(r => r!.ContaFinanceira)
                 .Where(i => i.UsuarioId == usuarioId)
@@ -241,6 +251,8 @@ namespace YourMoney.Infrastructure.Repositories
             return _context.Investimentos
                 .AsNoTracking()
                 .Include(i => i.GrupoObjetivoInvestimento)
+                .Include(i => i.AlocacoesObjetivos)
+                    .ThenInclude(a => a.GrupoObjetivoInvestimento)
                 .Include(i => i.ReceitaRecorrente)
                     .ThenInclude(r => r!.ContaFinanceira)
                 .Where(i => i.UsuarioId == usuarioId)
@@ -254,6 +266,8 @@ namespace YourMoney.Infrastructure.Repositories
             return _context.Investimentos
                 .AsNoTracking()
                 .Include(i => i.GrupoObjetivoInvestimento)
+                .Include(i => i.AlocacoesObjetivos)
+                    .ThenInclude(a => a.GrupoObjetivoInvestimento)
                 .Include(i => i.ReceitaRecorrente)
                     .ThenInclude(r => r!.ContaFinanceira)
                 .FirstOrDefaultAsync(i => i.UsuarioId == usuarioId && i.OperacaoId == operacaoId);

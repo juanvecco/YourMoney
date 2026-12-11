@@ -85,7 +85,7 @@ public sealed class AporteObjetivoInvestimentoService : IAporteObjetivoInvestime
         if (!id.HasValue) return null;
         var investimento = await _investimentos.GetByIdAsync(id.Value, usuario);
         if (investimento == null) throw new KeyNotFoundException("Investimento de destino não encontrado.");
-        if (!investimento.Ativo || investimento.GrupoObjetivoInvestimentoId != grupoId)
+        if (!investimento.Ativo || !investimento.AlocacoesObjetivos.Any(a => a.GrupoObjetivoInvestimentoId == grupoId))
             throw new ConflitoAporteObjetivoException("destino_invalido", "O investimento deve estar ativo e associado ao mesmo objetivo.");
         return investimento;
     }

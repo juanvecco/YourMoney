@@ -651,6 +651,8 @@ public sealed class PluggyService : IPluggyService
                 && (!connectionId.HasValue || link.ConnectionId == connectionId.Value))
             .ToDictionaryAsync(link => $"{link.PluggyItemId}:{link.ExternalInvestmentId}", cancellationToken);
         var investments = await _dbContext.Investimentos.AsNoTracking()
+            .Include(investment => investment.AlocacoesObjetivos)
+                .ThenInclude(allocation => allocation.GrupoObjetivoInvestimento)
             .Where(investment => investment.UsuarioId == usuarioId && investment.Ativo)
             .ToListAsync(cancellationToken);
         var connectionById = connections.ToDictionary(connection => connection.Id);
@@ -787,6 +789,12 @@ public sealed class PluggyService : IPluggyService
                 MesReferencia = match.Investment.MesReferencia,
                 ReceitaRecorrenteId = match.Investment.ReceitaRecorrenteId,
                 GrupoObjetivoId = match.Investment.GrupoObjetivoInvestimentoId,
+                AlocacoesObjetivos = match.Investment.AlocacoesObjetivos.Select(allocation => new InvestimentoAlocacaoObjetivoResponse
+                {
+                    GrupoObjetivoId = allocation.GrupoObjetivoInvestimentoId,
+                    NomeObjetivo = allocation.GrupoObjetivoInvestimento.Nome,
+                    ValorAlocado = allocation.ValorAlocado
+                }).ToList(),
                 TipoAtivo = match.Investment.TipoAtivo?.ToString(),
                 CanReplace = match.Investment.Ativo && !links.Values.Any(linked => linked.InvestimentoId == match.Investment.Id),
                 CannotReplaceReason = !match.Investment.Ativo ? "Investimentos inativos não podem ser atualizados."
@@ -937,6 +945,7 @@ public sealed class PluggyService : IPluggyService
                     MesReferencia = request.Investment.MesReferencia,
                     ReceitaRecorrenteId = request.Investment.ReceitaRecorrenteId,
                     GrupoObjetivoId = request.Investment.GrupoObjetivoId,
+                    AlocacoesObjetivos = request.Investment.AlocacoesObjetivos,
                     TipoAtivo = request.Investment.TipoAtivo
                 });
             }

@@ -30,7 +30,9 @@ public sealed class GrupoObjetivoInvestimentoRepository : IGrupoObjetivoInvestim
     }
 
     public Task<int> ContarInvestimentosAsync(Guid id, string usuarioId) =>
-        _context.Investimentos.CountAsync(i => i.UsuarioId == usuarioId && i.GrupoObjetivoInvestimentoId == id);
+        _context.Investimentos.CountAsync(i => i.UsuarioId == usuarioId
+            && (i.GrupoObjetivoInvestimentoId == id
+                || i.AlocacoesObjetivos.Any(a => a.GrupoObjetivoInvestimentoId == id)));
 
     public async Task<bool> PossuiHistoricoAsync(Guid id, string usuarioId)
     {
@@ -81,17 +83,34 @@ public sealed class GrupoObjetivoInvestimentoRepository : IGrupoObjetivoInvestim
             ValidarVersao(origem.Versao, command.VersaoOrigem);
             if (await PossuiHistoricoAsync(origem.Id, command.UsuarioId))
                 throw new GrupoObjetivoConflitoException("grupo_possui_historico", "O objetivo possui metas ou aportes; arquive-o para preservar o histórico.");
-            var quantidade = await _context.Investimentos.CountAsync(i =>
-                i.UsuarioId == command.UsuarioId && i.GrupoObjetivoInvestimentoId == origem.Id);
+            var vinculados = await _context.Investimentos
+                .Include(i => i.GrupoObjetivoInvestimento)
+                .Include(i => i.AlocacoesObjetivos)
+                    .ThenInclude(a => a.GrupoObjetivoInvestimento)
+                .Where(i => i.UsuarioId == command.UsuarioId
+                    && (i.GrupoObjetivoInvestimentoId == origem.Id
+                        || i.AlocacoesObjetivos.Any(a => a.GrupoObjetivoInvestimentoId == origem.Id)))
+                .ToListAsync();
+            var quantidade = vinculados.Count;
 
             if (command.AcaoVinculos == AcaoVinculosGrupoObjetivo.ExigirVazio && quantidade > 0)
                 throw new GrupoObjetivoConflitoException("grupo_em_uso", "O objetivo possui investimentos associados.");
 
             if (command.AcaoVinculos == AcaoVinculosGrupoObjetivo.Desassociar && quantidade > 0)
             {
-                await _context.Investimentos
-                    .Where(i => i.UsuarioId == command.UsuarioId && i.GrupoObjetivoInvestimentoId == origem.Id)
-                    .ExecuteUpdateAsync(setters => setters.SetProperty(i => i.GrupoObjetivoInvestimentoId, (Guid?)null));
+                foreach (var investimento in vinculados)
+                {
+                    var atuais = AlocacoesAtuais(investimento);
+                    var restantes = atuais.Where(a => a.Grupo.Id != origem.Id).ToList();
+                    if (restantes.Count == 0)
+                    {
+                        investimento.SubstituirAlocacoesObjetivos([]);
+                    }
+                    else
+                    {
+                        investimento.SubstituirAlocacoesObjetivos(Distribuir(investimento.ValorAtual, restantes));
+                    }
+                }
             }
 
             if (command.AcaoVinculos == AcaoVinculosGrupoObjetivo.Transferir)
@@ -104,9 +123,20 @@ public sealed class GrupoObjetivoInvestimentoRepository : IGrupoObjetivoInvestim
                     ?? throw new KeyNotFoundException("Objetivo financeiro de destino não encontrado.");
                 ValidarVersao(destino.Versao, command.VersaoDestino ?? Array.Empty<byte>());
 
-                await _context.Investimentos
-                    .Where(i => i.UsuarioId == command.UsuarioId && i.GrupoObjetivoInvestimentoId == origem.Id)
-                    .ExecuteUpdateAsync(setters => setters.SetProperty(i => i.GrupoObjetivoInvestimentoId, destino.Id));
+                foreach (var investimento in vinculados)
+                {
+                    var alocacoes = AlocacoesAtuais(investimento);
+                    var existente = alocacoes.FirstOrDefault(a => a.Grupo.Id == destino.Id);
+                    if (existente.Grupo is null)
+                        alocacoes.Add((destino, 0m));
+                    var transferidas = alocacoes
+                        .Where(a => a.Grupo.Id != origem.Id)
+                        .Select(a => (a.Grupo, a.Valor + (a.Grupo.Id == destino.Id
+                            ? alocacoes.Where(origemAlocacao => origemAlocacao.Grupo.Id == origem.Id).Sum(origemAlocacao => origemAlocacao.Valor)
+                            : 0m)))
+                        .ToList();
+                    investimento.SubstituirAlocacoesObjetivos(transferidas);
+                }
             }
 
             _context.Entry(origem).Property(g => g.Versao).OriginalValue = command.VersaoOrigem;
@@ -124,6 +154,52 @@ public sealed class GrupoObjetivoInvestimentoRepository : IGrupoObjetivoInvestim
             await transaction.RollbackAsync();
             throw;
         }
+    }
+
+    private static List<(GrupoObjetivoInvestimento Grupo, decimal Valor)> AlocacoesAtuais(Investimento investimento)
+    {
+        if (investimento.AlocacoesObjetivos.Count > 0)
+            return investimento.AlocacoesObjetivos
+                .Select(a => (a.GrupoObjetivoInvestimento, a.ValorAlocado))
+                .ToList();
+        return investimento.GrupoObjetivoInvestimento is null
+            ? []
+            : [(investimento.GrupoObjetivoInvestimento, investimento.ValorAtual)];
+    }
+
+    private static List<(GrupoObjetivoInvestimento Grupo, decimal Valor)> Distribuir(
+        decimal total,
+        List<(GrupoObjetivoInvestimento Grupo, decimal Valor)> alocacoes)
+    {
+        var totalCentavos = decimal.ToInt64(decimal.Round(total * 100m, 0, MidpointRounding.AwayFromZero));
+        if (totalCentavos < alocacoes.Count)
+            throw new GrupoObjetivoConflitoException("alocacao_minima", "O valor do investimento não comporta ao menos um centavo para cada objetivo associado.");
+        var totalOriginal = alocacoes.Sum(a => a.Valor);
+        if (totalOriginal <= 0)
+            throw new InvalidOperationException("As alocações atuais não possuem valores válidos.");
+
+        var centavosDistribuiveis = totalCentavos - alocacoes.Count;
+        var partes = alocacoes.Select(a =>
+        {
+            var exato = centavosDistribuiveis * a.Valor / totalOriginal;
+            var inteiros = decimal.ToInt64(decimal.Floor(exato));
+            return (a.Grupo, Centavos: inteiros + 1, Resto: exato - inteiros);
+        }).ToList();
+        var restante = centavosDistribuiveis - partes.Sum(a => a.Centavos - 1);
+        var maioresRestos = partes.OrderByDescending(a => a.Resto).ThenBy(a => a.Grupo.Id).ToList();
+        for (var i = 0L; i < restante; i++)
+        {
+            var indice = (int)i;
+            maioresRestos[indice] = (maioresRestos[indice].Grupo,
+                maioresRestos[indice].Centavos + 1,
+                maioresRestos[indice].Resto);
+        }
+
+        return alocacoes.Select(a =>
+        {
+            var parte = maioresRestos.First(p => p.Grupo.Id == a.Grupo.Id);
+            return (a.Grupo, parte.Centavos / 100m);
+        }).ToList();
     }
 
     private static void ValidarVersao(byte[] atual, byte[] esperada)

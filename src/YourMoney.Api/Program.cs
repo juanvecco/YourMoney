@@ -1,9 +1,11 @@
 ﻿using YourMoney.Api.Configuration;
 
+using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using System.Security.Cryptography.X509Certificates;
 using YourMoney.Infrastructure.Data;
+using YourMoney.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 DeploymentConfig.Validate(builder.Configuration, builder.Environment);
@@ -52,6 +54,26 @@ builder.Services
     .AddSwaggerConfiguration();
 
 var app = builder.Build();
+
+if (string.Equals(app.Configuration["APPLY_INVESTMENT_OBJECTIVE_ALLOCATIONS_MIGRATION"], "true", StringComparison.OrdinalIgnoreCase))
+{
+    const string migration = "20261211140632_AddInvestmentObjectiveAllocations";
+    const string predecessor = "20261207211702_AddRevenueCategoryReferences";
+
+    await using var migrationScope = app.Services.CreateAsyncScope();
+    var financeDb = migrationScope.ServiceProvider.GetRequiredService<AppDbContext>();
+    var appliedMigrations = (await financeDb.Database.GetAppliedMigrationsAsync()).ToArray();
+    var pendingMigrations = await financeDb.Database.GetPendingMigrationsAsync();
+
+    if (pendingMigrations.Contains(migration, StringComparer.Ordinal))
+    {
+        if (!string.Equals(appliedMigrations.LastOrDefault(), predecessor, StringComparison.Ordinal))
+            throw new InvalidOperationException($"A migration de alocações exige que {predecessor} seja a última migration aplicada.");
+
+        await financeDb.Database.MigrateAsync(migration);
+        app.Logger.LogInformation("Applied database migration {MigrationId}", migration);
+    }
+}
 
 if (app.Environment.IsDevelopment())
 {

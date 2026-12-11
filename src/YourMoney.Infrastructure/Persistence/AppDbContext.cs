@@ -13,6 +13,7 @@ namespace YourMoney.Infrastructure.Persistence
         public DbSet<Categoria> Categorias { get; set; }
         public DbSet<Receita> Receitas { get; set; }
         public DbSet<Investimento> Investimentos { get; set; }
+        public DbSet<InvestimentoAlocacaoObjetivo> InvestimentoAlocacoesObjetivos { get; set; }
         public DbSet<GrupoObjetivoInvestimento> GruposObjetivoInvestimento { get; set; }
         public DbSet<AporteObjetivoInvestimento> AportesObjetivoInvestimento { get; set; }
         public DbSet<Meta> Metas { get; set; }
@@ -41,6 +42,7 @@ namespace YourMoney.Infrastructure.Persistence
             modelBuilder.ApplyConfiguration(new CategoriaConfiguration());
             modelBuilder.ApplyConfiguration(new ReceitaConfiguration());
             modelBuilder.ApplyConfiguration(new InvestimentoConfiguration());
+            modelBuilder.ApplyConfiguration(new InvestimentoAlocacaoObjetivoConfiguration());
             modelBuilder.ApplyConfiguration(new GrupoObjetivoInvestimentoConfiguration());
             modelBuilder.ApplyConfiguration(new AporteObjetivoInvestimentoConfiguration());
             modelBuilder.ApplyConfiguration(new MetaConfiguration());

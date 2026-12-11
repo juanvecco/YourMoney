@@ -159,8 +159,10 @@ namespace YourMoney.Api.Controllers
                 && request.ReceitaRecorrenteId != atual?.ReceitaRecorrenteId
                 && !await _regras.EstaAtivaAsync(RegraNegocioCatalogo.RendaSalarial))
                 return StatusCode(403, new { message = "Investimentos por renda salarial estão desativados." });
-            if (request.GrupoObjetivoId.HasValue
-                && request.GrupoObjetivoId != atual?.GrupoObjetivoId
+            var novosObjetivos = request.AlocacoesObjetivos?.Select(a => a.GrupoObjetivoId)
+                .Except(atual?.AlocacoesObjetivos.Select(a => a.GrupoObjetivoId) ?? [])
+                .Any() ?? false;
+            if ((request.GrupoObjetivoId.HasValue && request.GrupoObjetivoId != atual?.GrupoObjetivoId || novosObjetivos)
                 && !await _regras.EstaAtivaAsync(RegraNegocioCatalogo.ObjetivosInvestimento))
                 return StatusCode(403, new { message = "Objetivos de investimento estão desativados." });
             return null;

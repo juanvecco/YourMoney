@@ -142,11 +142,11 @@ public sealed class GrupoObjetivoInvestimentoService : IGrupoObjetivoInvestiment
         var resultado = new List<GrupoObjetivoInvestimentoResumoResponse>();
         foreach (var grupo in grupos)
         {
-            var itens = investimentos.Where(i => i.Ativo && i.GrupoObjetivoInvestimentoId == grupo.Id).ToList();
+            var itens = investimentos.Where(i => i.Ativo && ValorAlocado(i, grupo.Id) > 0).ToList();
             var aportes = aportesMes.Where(a => a.GrupoObjetivoInvestimentoId == grupo.Id).ToList();
             var planejado = metasResumo.Metas.Where(m => m.GrupoObjetivoInvestimentoId == grupo.Id).Sum(m => m.ValorCalculado);
             var confirmado = aportes.Sum(a => a.Valor);
-            var atual = itens.Sum(i => i.ValorAtual);
+            var atual = itens.Sum(i => ValorAlocado(i, grupo.Id));
             var diferenca = confirmado - planejado;
             var baseDto = Mapear(grupo, itens.Count);
             resultado.Add(new GrupoObjetivoInvestimentoResumoResponse
@@ -159,7 +159,7 @@ public sealed class GrupoObjetivoInvestimentoService : IGrupoObjetivoInvestiment
                 ValorPlanejadoMes = planejado, ValorConfirmadoMes = confirmado, DiferencaMes = diferenca,
                 StatusPlanejamento = diferenca < 0 ? "AbaixoPlanejado" : diferenca > 0 ? "AcimaPlanejado" : "PlanejadoAtingido",
                 ValorAguardandoAlocacao = aportes.Where(a => !a.InvestimentoId.HasValue).Sum(a => a.Valor),
-                Investimentos = itens.Select(i => new InvestimentoObjetivoResumoDTO { Id = i.Id, Nome = i.Nome, ValorAtual = i.ValorAtual }).ToList(),
+                Investimentos = itens.Select(i => new InvestimentoObjetivoResumoDTO { Id = i.Id, Nome = i.Nome, ValorAtual = ValorAlocado(i, grupo.Id) }).ToList(),
                 Aportes = aportes.Select(a => new AporteObjetivoInvestimentoDTO { Id = a.Id, MetaMensalId = a.MetaMensalId,
                     GrupoObjetivoInvestimentoId = a.GrupoObjetivoInvestimentoId, InvestimentoId = a.InvestimentoId,
                     InvestimentoNome = itens.FirstOrDefault(i => i.Id == a.InvestimentoId)?.Nome, Valor = a.Valor,
@@ -181,6 +181,15 @@ public sealed class GrupoObjetivoInvestimentoService : IGrupoObjetivoInvestiment
             resumo.PercentualAlvoAtingido = resumo.ValorAlvo > 0 ? decimal.Round(resumo.ValorAtualCarteira / resumo.ValorAlvo.Value * 100m, 2) : null;
         }
         return resultado;
+    }
+
+    private static decimal ValorAlocado(Investimento investimento, Guid grupoId)
+    {
+        if (investimento.AlocacoesObjetivos.Count > 0)
+            return investimento.AlocacoesObjetivos
+                .Where(a => a.GrupoObjetivoInvestimentoId == grupoId)
+                .Sum(a => a.ValorAlocado);
+        return investimento.GrupoObjetivoInvestimentoId == grupoId ? investimento.ValorAtual : 0m;
     }
 
     private async Task ValidarGrupoPaiAsync(Guid? grupoPaiId, Guid? grupoIdAtual, string usuarioId)
