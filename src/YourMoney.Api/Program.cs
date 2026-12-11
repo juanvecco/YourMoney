@@ -58,17 +58,17 @@ var app = builder.Build();
 if (string.Equals(app.Configuration["APPLY_INVESTMENT_OBJECTIVE_ALLOCATIONS_MIGRATION"], "true", StringComparison.OrdinalIgnoreCase))
 {
     const string migration = "20261211140632_AddInvestmentObjectiveAllocations";
-    const string predecessor = "20261207211702_AddRevenueCategoryReferences";
-
     await using var migrationScope = app.Services.CreateAsyncScope();
     var financeDb = migrationScope.ServiceProvider.GetRequiredService<AppDbContext>();
-    var appliedMigrations = (await financeDb.Database.GetAppliedMigrationsAsync()).ToArray();
-    var pendingMigrations = await financeDb.Database.GetPendingMigrationsAsync();
+    var pendingMigrations = (await financeDb.Database.GetPendingMigrationsAsync()).ToArray();
 
     if (pendingMigrations.Contains(migration, StringComparer.Ordinal))
     {
-        if (!string.Equals(appliedMigrations.LastOrDefault(), predecessor, StringComparison.Ordinal))
-            throw new InvalidOperationException($"A migration de alocações exige que {predecessor} seja a última migration aplicada.");
+        var migrationsBeforeTarget = pendingMigrations
+            .TakeWhile(id => !string.Equals(id, migration, StringComparison.Ordinal))
+            .ToArray();
+        if (migrationsBeforeTarget.Length > 0)
+            throw new InvalidOperationException($"A migration de alocações não foi executada porque há migrations anteriores pendentes: {string.Join(", ", migrationsBeforeTarget)}.");
 
         await financeDb.Database.MigrateAsync(migration);
         app.Logger.LogInformation("Applied database migration {MigrationId}", migration);
