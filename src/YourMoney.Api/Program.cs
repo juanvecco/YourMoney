@@ -67,10 +67,72 @@ if (string.Equals(app.Configuration["APPLY_INVESTMENT_OBJECTIVE_ALLOCATIONS_MIGR
         var migrationsBeforeTarget = pendingMigrations
             .TakeWhile(id => !string.Equals(id, migration, StringComparison.Ordinal))
             .ToArray();
-        if (migrationsBeforeTarget.Length > 0)
-            throw new InvalidOperationException($"A migration de alocações não foi executada porque há migrations anteriores pendentes: {string.Join(", ", migrationsBeforeTarget)}.");
 
-        await financeDb.Database.MigrateAsync(migration);
+        if (string.Equals(financeDb.Database.ProviderName, "Npgsql.EntityFrameworkCore.PostgreSQL", StringComparison.Ordinal))
+        {
+            await using var transaction = await financeDb.Database.BeginTransactionAsync();
+            await financeDb.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS "tbInvestimentoAlocacaoObjetivo" (
+                    "Id" uuid NOT NULL,
+                    "InvestimentoId" uuid NOT NULL,
+                    "GrupoObjetivoInvestimentoId" uuid NOT NULL,
+                    "ValorAlocado" numeric(18,2) NOT NULL,
+                    "UsuarioId" character varying(450) NOT NULL,
+                    CONSTRAINT "PK_tbInvestimentoAlocacaoObjetivo" PRIMARY KEY ("Id"),
+                    CONSTRAINT "CK_InvestimentoAlocacaoObjetivo_ValorAlocado" CHECK ("ValorAlocado" > 0),
+                    CONSTRAINT "FK_tbInvestimentoAlocacaoObjetivo_tbInvestimento_InvestimentoId_UsuarioId"
+                        FOREIGN KEY ("InvestimentoId", "UsuarioId")
+                        REFERENCES "tbInvestimento" ("Id", "UsuarioId") ON DELETE CASCADE,
+                    CONSTRAINT "FK_tbInvestimentoAlocacaoObjetivo_tbInvestimentoGrupoObjetivo_GrupoObjetivoInvestimentoId_UsuarioId"
+                        FOREIGN KEY ("GrupoObjetivoInvestimentoId", "UsuarioId")
+                        REFERENCES "tbInvestimentoGrupoObjetivo" ("Id", "UsuarioId") ON DELETE RESTRICT
+                );
+                """);
+            await financeDb.Database.ExecuteSqlRawAsync("""
+                CREATE INDEX IF NOT EXISTS "IX_tbInvestimentoAlocacaoObjetivo_GrupoObjetivoInvestimentoId_UsuarioId"
+                    ON "tbInvestimentoAlocacaoObjetivo" ("GrupoObjetivoInvestimentoId", "UsuarioId");
+                """);
+            await financeDb.Database.ExecuteSqlRawAsync("""
+                CREATE INDEX IF NOT EXISTS "IX_tbInvestimentoAlocacaoObjetivo_InvestimentoId_UsuarioId"
+                    ON "tbInvestimentoAlocacaoObjetivo" ("InvestimentoId", "UsuarioId");
+                """);
+            await financeDb.Database.ExecuteSqlRawAsync("""
+                CREATE INDEX IF NOT EXISTS "IX_tbInvestimentoAlocacaoObjetivo_UsuarioId"
+                    ON "tbInvestimentoAlocacaoObjetivo" ("UsuarioId");
+                """);
+            await financeDb.Database.ExecuteSqlRawAsync("""
+                CREATE UNIQUE INDEX IF NOT EXISTS "UX_InvestimentoAlocacaoObjetivo_Investimento_Objetivo"
+                    ON "tbInvestimentoAlocacaoObjetivo" ("InvestimentoId", "GrupoObjetivoInvestimentoId");
+                """);
+            await financeDb.Database.ExecuteSqlRawAsync("""
+                INSERT INTO "tbInvestimentoAlocacaoObjetivo"
+                    ("Id", "InvestimentoId", "GrupoObjetivoInvestimentoId", "UsuarioId", "ValorAlocado")
+                SELECT gen_random_uuid(), i."Id", i."GrupoObjetivoInvestimentoId", i."UsuarioId", i."ValorAtual"
+                FROM "tbInvestimento" i
+                WHERE i."GrupoObjetivoInvestimentoId" IS NOT NULL
+                  AND NOT EXISTS (
+                    SELECT 1 FROM "tbInvestimentoAlocacaoObjetivo" a
+                    WHERE a."InvestimentoId" = i."Id"
+                      AND a."GrupoObjetivoInvestimentoId" = i."GrupoObjetivoInvestimentoId"
+                  );
+                """);
+            await financeDb.Database.ExecuteSqlRawAsync("""
+                INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+                VALUES ('20261211140632_AddInvestmentObjectiveAllocations', '10.0.14')
+                ON CONFLICT ("MigrationId") DO NOTHING;
+                """);
+            await transaction.CommitAsync();
+            if (migrationsBeforeTarget.Length > 0)
+                app.Logger.LogWarning("Applied {MigrationId} directly for PostgreSQL; earlier pending migrations remain: {PendingMigrations}", migration, string.Join(", ", migrationsBeforeTarget));
+        }
+        else
+        {
+            if (migrationsBeforeTarget.Length > 0)
+                throw new InvalidOperationException($"A migration de alocações não foi executada porque há migrations anteriores pendentes: {string.Join(", ", migrationsBeforeTarget)}.");
+
+            await financeDb.Database.MigrateAsync(migration);
+        }
+
         app.Logger.LogInformation("Applied database migration {MigrationId}", migration);
     }
 }
