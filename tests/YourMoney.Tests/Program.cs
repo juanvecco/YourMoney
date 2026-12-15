@@ -246,6 +246,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("investment organization normalizes and limits group names", InvestimentoOrganizacaoDomainTests.NormalizesAndLimitsGroupNames),
     ("investment organization keeps optional controlled state", InvestimentoOrganizacaoDomainTests.KeepsOrganizationOptionalAndControlled),
     ("investment organization persistence is additive and owner safe", InvestimentoOrganizacaoPersistenceTests.MapsNullableOwnedOrganizationSafely),
+    ("investment edit persists two destinations for one objective", InvestimentoOrganizacaoPersistenceTests.EditPersistsTwoDestinationsForOneObjective),
     ("investment groups create list and rename for owner", GrupoObjetivoInvestimentoServiceTests.CreatesListsAndRenamesOwnerGroups),
     ("investment groups reject duplicates and isolate owners", GrupoObjetivoInvestimentoServiceTests.RejectsDuplicateAndForeignGroups),
     ("investment objective participates in idempotency", GrupoObjetivoInvestimentoServiceTests.AssociatesGroupAndIncludesItInIdempotency),

@@ -607,7 +607,6 @@ namespace YourMoney.Infrastructure.Migrations
             modelBuilder.Entity("YourMoney.Domain.Entities.InvestimentoAlocacaoObjetivo", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Destino")

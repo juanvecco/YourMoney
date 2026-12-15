@@ -12,6 +12,8 @@ public sealed class InvestimentoAlocacaoObjetivoConfiguration : IEntityTypeConfi
             "CK_InvestimentoAlocacaoObjetivo_ValorAlocado",
             "[ValorAlocado] > 0"));
         builder.HasKey(x => x.Id);
+        // O construtor já atribui o GUID, inclusive a parcelas novas de investimentos existentes.
+        builder.Property(x => x.Id).ValueGeneratedNever();
         builder.Property(x => x.ValorAlocado).HasColumnType("decimal(18,2)").IsRequired();
         builder.Property(x => x.Destino).HasMaxLength(120).IsRequired();
 
