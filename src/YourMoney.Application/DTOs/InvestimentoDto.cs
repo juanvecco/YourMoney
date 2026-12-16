@@ -131,6 +131,7 @@ namespace YourMoney.Application.DTOs
         public List<InvestimentoResponse> Itens { get; set; } = new();
         public List<ReservaSalarialResponse> Reservas { get; set; } = new();
         public List<SubtotalGrupoInvestimentoResponse> SubtotaisPorGrupo { get; set; } = new();
+        public List<SubtotalGrupoInvestimentoResponse> DistribuicaoCarteira { get; set; } = new();
         public List<SubtotalTipoAtivoInvestimentoResponse> SubtotaisPorTipoAtivo { get; set; } = new();
     }
 

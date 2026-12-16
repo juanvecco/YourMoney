@@ -189,6 +189,50 @@ if (string.Equals(app.Configuration["APPLY_INVESTMENT_ALLOCATION_DESTINATION_MIG
     }
 }
 
+var piloto = app.Configuration["RENDER_EXTERNAL_HOSTNAME"] == "yourmoney-piloto.onrender.com";
+if (app.Configuration.GetValue<bool?>("APPLY_INVESTMENT_DASHBOARD_MIGRATION") ?? piloto)
+{
+    using var scope = app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    const string previous = "20261211193206_AddInvestmentAllocationDestination";
+    const string target = "20261216003955_AddInvestmentDashboard";
+    var applied = (await db.Database.GetAppliedMigrationsAsync()).ToHashSet();
+    if (!applied.Contains(target))
+    {
+        if (!applied.Contains(previous)) throw new InvalidOperationException($"Migração necessária: {previous}");
+        // O piloto tem migrações legadas pendentes. Aplique apenas as duas tabelas do painel.
+        if (db.Database.IsNpgsql())
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            await db.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE "tbBaseMensalReserva" (
+                    "UsuarioId" character varying(450) NOT NULL,
+                    "ObjetivoId" uuid NOT NULL,
+                    "Destino" character varying(120) NOT NULL,
+                    "Valor" decimal(18,2) NOT NULL,
+                    CONSTRAINT "PK_tbBaseMensalReserva" PRIMARY KEY ("UsuarioId", "ObjetivoId", "Destino"),
+                    CONSTRAINT "FK_tbBaseMensalReserva_tbInvestimentoGrupoObjetivo_ObjetivoId_UsuarioId"
+                        FOREIGN KEY ("ObjetivoId", "UsuarioId")
+                        REFERENCES "tbInvestimentoGrupoObjetivo" ("Id", "UsuarioId") ON DELETE CASCADE
+                );
+                CREATE INDEX "IX_tbBaseMensalReserva_ObjetivoId_UsuarioId"
+                    ON "tbBaseMensalReserva" ("ObjetivoId", "UsuarioId");
+                CREATE TABLE "tbSaldoMensalCarteira" (
+                    "UsuarioId" character varying(450) NOT NULL,
+                    "Mes" date NOT NULL,
+                    "Total" decimal(18,2) NOT NULL,
+                    CONSTRAINT "PK_tbSaldoMensalCarteira" PRIMARY KEY ("UsuarioId", "Mes")
+                );
+                INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+                VALUES ('20261216003955_AddInvestmentDashboard', '10.0.14');
+                """);
+            await transaction.CommitAsync();
+        }
+        else await db.Database.MigrateAsync(target);
+        app.Logger.LogInformation("Applied database migration {MigrationId}", target);
+    }
+}
+
 if (app.Environment.IsDevelopment())
 {
     app.UseSwaggerConfiguration();

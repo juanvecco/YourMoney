@@ -184,6 +184,7 @@ namespace YourMoney.Application.Services
                 .ThenByDescending(i => i.Id)
                 .ToList();
 
+            var distribuicao = CalcularSubtotaisPorGrupo(investimentos);
             return new CarteiraInvestimentosConsolidadaResponse
             {
                 TotalInvestido = investimentos.Sum(i => i.ValorAtual),
@@ -195,7 +196,8 @@ namespace YourMoney.Application.Services
                     r,
                     acumulados.GetValueOrDefault(r.Id),
                     mesAtual)).ToList(),
-                SubtotaisPorGrupo = CalcularSubtotaisPorGrupo(filtrados),
+                DistribuicaoCarteira = distribuicao,
+                SubtotaisPorGrupo = filtrados.Count == investimentos.Count ? distribuicao : CalcularSubtotaisPorGrupo(filtrados),
                 SubtotaisPorTipoAtivo = filtrados
                     .GroupBy(i => i.TipoAtivo)
                     .Select(g => new SubtotalTipoAtivoInvestimentoResponse

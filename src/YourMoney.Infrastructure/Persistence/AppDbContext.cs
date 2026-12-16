@@ -13,6 +13,8 @@ namespace YourMoney.Infrastructure.Persistence
         public DbSet<Categoria> Categorias { get; set; }
         public DbSet<Receita> Receitas { get; set; }
         public DbSet<Investimento> Investimentos { get; set; }
+        public DbSet<SaldoMensalCarteira> SaldosMensaisCarteira => Set<SaldoMensalCarteira>();
+        public DbSet<BaseMensalReserva> BasesMensaisReserva => Set<BaseMensalReserva>();
         public DbSet<InvestimentoAlocacaoObjetivo> InvestimentoAlocacoesObjetivos { get; set; }
         public DbSet<GrupoObjetivoInvestimento> GruposObjetivoInvestimento { get; set; }
         public DbSet<AporteObjetivoInvestimento> AportesObjetivoInvestimento { get; set; }
@@ -61,6 +63,24 @@ namespace YourMoney.Infrastructure.Persistence
             modelBuilder.ApplyConfiguration(new PluggyInvestmentAssetLinkConfiguration());
             modelBuilder.ApplyConfiguration(new PluggyExpenseCategoryMappingConfiguration());
             modelBuilder.ApplyConfiguration(new RegraNegocioUsuarioConfiguration());
+            modelBuilder.Entity<SaldoMensalCarteira>(b =>
+            {
+                b.ToTable("tbSaldoMensalCarteira");
+                b.HasKey(x => new { x.UsuarioId, x.Mes }).IsClustered(false);
+                b.Property(x => x.UsuarioId).HasMaxLength(450);
+                b.Property(x => x.Total).HasColumnType("decimal(18,2)");
+            });
+            modelBuilder.Entity<BaseMensalReserva>(b =>
+            {
+                b.ToTable("tbBaseMensalReserva");
+                b.HasKey(x => new { x.UsuarioId, x.ObjetivoId, x.Destino }).IsClustered(false);
+                b.Property(x => x.UsuarioId).HasMaxLength(450);
+                b.Property(x => x.Destino).HasMaxLength(120);
+                b.Property(x => x.Valor).HasColumnType("decimal(18,2)");
+                b.HasOne<GrupoObjetivoInvestimento>().WithMany()
+                    .HasForeignKey(x => new { x.ObjetivoId, x.UsuarioId })
+                    .HasPrincipalKey(x => new { x.Id, x.UsuarioId }).OnDelete(DeleteBehavior.Cascade);
+            });
 
             foreach (var entityType in modelBuilder.Model.GetEntityTypes())
             {

@@ -83,6 +83,31 @@ namespace YourMoney.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("YourMoney.Domain.Entities.BaseMensalReserva", b =>
+                {
+                    b.Property<string>("UsuarioId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<Guid>("ObjetivoId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Destino")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<decimal>("Valor")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("UsuarioId", "ObjetivoId", "Destino");
+
+                    SqlServerKeyBuilderExtensions.IsClustered(b.HasKey("UsuarioId", "ObjetivoId", "Destino"), false);
+
+                    b.HasIndex("ObjetivoId", "UsuarioId");
+
+                    b.ToTable("tbBaseMensalReserva", (string)null);
+                });
+
             modelBuilder.Entity("YourMoney.Domain.Entities.Carteira", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1367,6 +1392,25 @@ namespace YourMoney.Infrastructure.Migrations
                     b.ToTable("tbRegraNegocioUsuario", (string)null);
                 });
 
+            modelBuilder.Entity("YourMoney.Domain.Entities.SaldoMensalCarteira", b =>
+                {
+                    b.Property<string>("UsuarioId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateOnly>("Mes")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("Total")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("UsuarioId", "Mes");
+
+                    SqlServerKeyBuilderExtensions.IsClustered(b.HasKey("UsuarioId", "Mes"), false);
+
+                    b.ToTable("tbSaldoMensalCarteira", (string)null);
+                });
+
             modelBuilder.Entity("YourMoney.Domain.Entities.AporteObjetivoInvestimento", b =>
                 {
                     b.HasOne("YourMoney.Domain.Entities.GrupoObjetivoInvestimento", "GrupoObjetivoInvestimento")
@@ -1394,6 +1438,16 @@ namespace YourMoney.Infrastructure.Migrations
                     b.Navigation("Investimento");
 
                     b.Navigation("MetaMensal");
+                });
+
+            modelBuilder.Entity("YourMoney.Domain.Entities.BaseMensalReserva", b =>
+                {
+                    b.HasOne("YourMoney.Domain.Entities.GrupoObjetivoInvestimento", null)
+                        .WithMany()
+                        .HasForeignKey("ObjetivoId", "UsuarioId")
+                        .HasPrincipalKey("Id", "UsuarioId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("YourMoney.Domain.Entities.Categoria", b =>
