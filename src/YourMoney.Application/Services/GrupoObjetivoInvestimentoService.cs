@@ -142,11 +142,20 @@ public sealed class GrupoObjetivoInvestimentoService : IGrupoObjetivoInvestiment
         var resultado = new List<GrupoObjetivoInvestimentoResumoResponse>();
         foreach (var grupo in grupos)
         {
-            var itens = investimentos.Where(i => i.Ativo && ValorAlocado(i, grupo.Id) > 0).ToList();
+            var parcelas = investimentos.Where(i => i.Ativo)
+                .SelectMany(i => ParcelasDoObjetivo(i, grupo.Id).Select(p => (i.Id, i.Nome, Parcela: p)))
+                .Where(p => p.Parcela.Valor > 0)
+                .ToList();
+            var itens = parcelas.GroupBy(p => new { p.Id, p.Nome })
+                .Select(g => new InvestimentoObjetivoResumoDTO
+                {
+                    Id = g.Key.Id, Nome = g.Key.Nome, ValorAtual = g.Sum(p => p.Parcela.Valor)
+                }).ToList();
             var aportes = aportesMes.Where(a => a.GrupoObjetivoInvestimentoId == grupo.Id).ToList();
             var planejado = metasResumo.Metas.Where(m => m.GrupoObjetivoInvestimentoId == grupo.Id).Sum(m => m.ValorCalculado);
             var confirmado = aportes.Sum(a => a.Valor);
-            var atual = itens.Sum(i => ValorAlocado(i, grupo.Id));
+            var saldos = AgruparDestinos(parcelas.Select(p => p.Parcela));
+            var atual = saldos.Sum(s => s.Valor);
             var diferenca = confirmado - planejado;
             var baseDto = Mapear(grupo, itens.Count);
             resultado.Add(new GrupoObjetivoInvestimentoResumoResponse
@@ -155,11 +164,12 @@ public sealed class GrupoObjetivoInvestimentoService : IGrupoObjetivoInvestiment
                 Versao = baseDto.Versao, Ativo = baseDto.Ativo,
                 ArquivadoEm = baseDto.ArquivadoEm, ValorAlvo = baseDto.ValorAlvo, DataAlvo = baseDto.DataAlvo, GrupoPaiId = baseDto.GrupoPaiId,
                 QuantidadeInvestimentos = itens.Count, ValorAtualCarteira = atual,
+                SaldosPorDestino = saldos,
                 PercentualAlvoAtingido = grupo.ValorAlvo > 0 ? decimal.Round(atual / grupo.ValorAlvo.Value * 100m, 2) : null,
                 ValorPlanejadoMes = planejado, ValorConfirmadoMes = confirmado, DiferencaMes = diferenca,
                 StatusPlanejamento = diferenca < 0 ? "AbaixoPlanejado" : diferenca > 0 ? "AcimaPlanejado" : "PlanejadoAtingido",
                 ValorAguardandoAlocacao = aportes.Where(a => !a.InvestimentoId.HasValue).Sum(a => a.Valor),
-                Investimentos = itens.Select(i => new InvestimentoObjetivoResumoDTO { Id = i.Id, Nome = i.Nome, ValorAtual = ValorAlocado(i, grupo.Id) }).ToList(),
+                Investimentos = itens,
                 Aportes = aportes.Select(a => new AporteObjetivoInvestimentoDTO { Id = a.Id, MetaMensalId = a.MetaMensalId,
                     GrupoObjetivoInvestimentoId = a.GrupoObjetivoInvestimentoId, InvestimentoId = a.InvestimentoId,
                     InvestimentoNome = itens.FirstOrDefault(i => i.Id == a.InvestimentoId)?.Nome, Valor = a.Valor,
@@ -172,6 +182,8 @@ public sealed class GrupoObjetivoInvestimentoService : IGrupoObjetivoInvestiment
             var filhos = resultado.Where(r => r.GrupoPaiId == resumo.Id).ToList();
             if (filhos.Count == 0) continue;
             resumo.ValorAtualCarteira += filhos.Sum(f => f.ValorAtualCarteira);
+            resumo.SaldosPorDestino = AgruparDestinos(resumo.SaldosPorDestino
+                .Concat(filhos.SelectMany(f => f.SaldosPorDestino)));
             resumo.QuantidadeInvestimentos += filhos.Sum(f => f.QuantidadeInvestimentos);
             resumo.ValorPlanejadoMes += filhos.Sum(f => f.ValorPlanejadoMes);
             resumo.ValorConfirmadoMes += filhos.Sum(f => f.ValorConfirmadoMes);
@@ -183,13 +195,20 @@ public sealed class GrupoObjetivoInvestimentoService : IGrupoObjetivoInvestiment
         return resultado;
     }
 
-    private static decimal ValorAlocado(Investimento investimento, Guid grupoId)
+    private static List<SaldoDestinoObjetivo> AgruparDestinos(IEnumerable<SaldoDestinoObjetivo> parcelas) =>
+        parcelas.GroupBy(p => p.Destino.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(g => new SaldoDestinoObjetivo(g.Key, g.Sum(p => p.Valor)))
+            .OrderByDescending(s => s.Valor)
+            .ThenBy(s => s.Destino, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+    private static IEnumerable<SaldoDestinoObjetivo> ParcelasDoObjetivo(Investimento investimento, Guid grupoId)
     {
-        if (investimento.AlocacoesObjetivos.Count > 0)
-            return investimento.AlocacoesObjetivos
-                .Where(a => a.GrupoObjetivoInvestimentoId == grupoId)
-                .Sum(a => a.ValorAlocado);
-        return investimento.GrupoObjetivoInvestimentoId == grupoId ? investimento.ValorAtual : 0m;
+        if (investimento.AlocacoesObjetivos.Count == 0 && investimento.GrupoObjetivoInvestimentoId == grupoId)
+            yield return new SaldoDestinoObjetivo("Destino não informado", investimento.ValorAtual);
+
+        foreach (var parcela in investimento.AlocacoesObjetivos.Where(a => a.GrupoObjetivoInvestimentoId == grupoId))
+            yield return new SaldoDestinoObjetivo(parcela.Destino, parcela.ValorAlocado);
     }
 
     private async Task ValidarGrupoPaiAsync(Guid? grupoPaiId, Guid? grupoIdAtual, string usuarioId)

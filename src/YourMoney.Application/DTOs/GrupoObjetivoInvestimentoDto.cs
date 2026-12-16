@@ -49,6 +49,7 @@ public sealed class VersaoGrupoObjetivoRequest { public string? Versao { get; se
 public sealed class GrupoObjetivoInvestimentoResumoResponse : GrupoObjetivoInvestimentoResponse
 {
     public decimal ValorAtualCarteira { get; set; }
+    public List<SaldoDestinoObjetivo> SaldosPorDestino { get; set; } = new();
     public decimal? PercentualAlvoAtingido { get; set; }
     public decimal ValorPlanejadoMes { get; set; }
     public decimal ValorConfirmadoMes { get; set; }
@@ -58,6 +59,8 @@ public sealed class GrupoObjetivoInvestimentoResumoResponse : GrupoObjetivoInves
     public List<InvestimentoObjetivoResumoDTO> Investimentos { get; set; } = new();
     public List<AporteObjetivoInvestimentoDTO> Aportes { get; set; } = new();
 }
+
+public sealed record SaldoDestinoObjetivo(string Destino, decimal Valor);
 
 public sealed class InvestimentoObjetivoResumoDTO
 {
