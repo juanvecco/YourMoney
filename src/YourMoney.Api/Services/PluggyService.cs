@@ -1352,6 +1352,7 @@ public sealed class PluggyService : IPluggyService
                     MesReferencia = monthReference,
                     Natureza = request.Natureza,
                     DespesaVinculadaId = request.DespesaVinculadaId,
+                    IdCategoria = request.IdCategoria,
                     IdContaFinanceira = request.IdContaFinanceira
                 });
                 recordId = revenue.Id;
@@ -1373,7 +1374,7 @@ public sealed class PluggyService : IPluggyService
                 TransactionId = source.TransactionId,
                 RecordType = request.RecordType,
                 RecordId = recordId,
-                IdCategoria = request.RecordType == "expense" ? request.IdCategoria : null,
+                IdCategoria = request.IdCategoria,
                 RegisteredAt = registeredAt
             };
         }
