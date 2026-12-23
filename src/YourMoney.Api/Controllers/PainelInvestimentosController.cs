@@ -35,7 +35,7 @@ public sealed class PainelInvestimentosController(AppDbContext db, ICurrentUserS
             db.Entry(atual).State = EntityState.Detached;
             if (!await db.SaldosMensaisCarteira.AnyAsync(s => s.UsuarioId == id && s.Mes == mes, ct)) throw;
         }
-        var inicio = mes.AddMonths(-5);
+        var inicio = mes.AddMonths(-11);
         var historico = await db.SaldosMensaisCarteira.AsNoTracking()
             .Where(s => s.UsuarioId == id && s.Mes >= inicio && s.Mes <= mes)
             .OrderBy(s => s.Mes).Select(s => new { s.Mes, s.Total }).ToListAsync(ct);
