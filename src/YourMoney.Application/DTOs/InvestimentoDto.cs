@@ -133,6 +133,7 @@ namespace YourMoney.Application.DTOs
         public List<SubtotalGrupoInvestimentoResponse> SubtotaisPorGrupo { get; set; } = new();
         public List<SubtotalGrupoInvestimentoResponse> DistribuicaoCarteira { get; set; } = new();
         public List<SubtotalTipoAtivoInvestimentoResponse> SubtotaisPorTipoAtivo { get; set; } = new();
+        public List<SubtotalTipoAtivoInvestimentoResponse> DistribuicaoPorTipoAtivo { get; set; } = new();
     }
 
     public sealed class GrupoObjetivoResumoResponse

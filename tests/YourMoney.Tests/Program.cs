@@ -253,6 +253,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("investment asset types accept stable codes", InvestimentoTipoAtivoTests.AcceptsEveryStableCodeAndPreservesLegacyType),
     ("investment asset type clears and validates", InvestimentoTipoAtivoTests.ClearsAndRejectsInvalidClassification),
     ("investment organization filters and totals exactly", InvestimentoOrganizacaoConsultaTests.FiltersWithAndAndExactBuckets),
+    ("investment distribution by type ignores filters and counts each asset once", InvestimentoOrganizacaoConsultaTests.KeepsWholePortfolioByTypeWithPartialAllocationAndFilters),
     ("investment organization validates absence and ownership", InvestimentoOrganizacaoConsultaTests.ValidatesContradictionsNullBucketsAndForeignGroup),
     ("investment organization handles planned maximum", InvestimentoOrganizacaoConsultaTests.HandlesPlannedMaximumDeterministically),
     ("used objective requires explicit deletion decision", GrupoObjetivoInvestimentoExclusaoTests.RequiresExplicitDecisionForUsedGroup),

@@ -28,6 +28,38 @@ public static class InvestimentoOrganizacaoConsultaTests
         TestAssert.Equal(result.TotalFiltrado, result.SubtotaisPorTipoAtivo.Sum(s => s.ValorAtual), "Type buckets should decompose filtered total");
     }
 
+    public static async Task KeepsWholePortfolioByTypeWithPartialAllocationAndFilters()
+    {
+        var repository = new InMemoryInvestimentoRepository();
+        var groups = new InMemoryGrupoObjetivoInvestimentoRepository { Investimentos = repository };
+        var reserva = InvestimentoOrganizacaoTestFixtures.Grupo(nome: "Reserva");
+        var renda = InvestimentoOrganizacaoTestFixtures.Grupo(nome: "Renda");
+        await groups.AdicionarAsync(reserva);
+        await groups.AdicionarAsync(renda);
+        var split = InvestimentoOrganizacaoTestFixtures.Investimento(valor: 100.11m, tipoAtivo: TipoAtivo.RendaFixa);
+        split.SubstituirAlocacoesObjetivos([(reserva, "Reserva", 30.01m), (renda, "Renda", 70.10m)]);
+        repository.Investimentos.AddRange([
+            split,
+            InvestimentoOrganizacaoTestFixtures.Investimento(valor: 20.02m, tipoAtivo: TipoAtivo.RendaFixa),
+            InvestimentoOrganizacaoTestFixtures.Investimento(valor: 15m, tipoAtivo: TipoAtivo.Acoes),
+            InvestimentoOrganizacaoTestFixtures.Investimento(valor: 5m),
+            InvestimentoOrganizacaoTestFixtures.Investimento(usuario: "user-b", valor: 999m)
+        ]);
+        var service = InvestimentoTestFixtures.CreateService(repository, grupoRepository: groups, currentUser: new FakeCurrentUserService { UserId = "user-a" });
+        var result = await service.ObterConsolidadoAsync(InvestimentoOrganizacaoTestFixtures.Filtro(reserva.Id, tipo: "RendaFixa"));
+
+        TestAssert.Equal(30.01m, result.TotalFiltrado, "Objective total should include only the allocated amount");
+        TestAssert.Equal(100.11m, result.SubtotaisPorTipoAtivo.Single().ValorAtual, "Filtered type subtotal should retain the whole selected asset");
+        var distribution = result.DistribuicaoPorTipoAtivo;
+        TestAssert.Equal(3, distribution.Count, "All owned types should remain visible after filtering");
+        TestAssert.Equal("Ações", distribution[0].Nome, "Classified types should be sorted by name");
+        TestAssert.Equal(2, distribution[1].QuantidadeInvestimentos, "Count each asset once across allocations");
+        TestAssert.Equal(120.13m, distribution[1].ValorAtual, "Include the entire fixed-income position across objectives");
+        TestAssert.True(distribution[2].TipoAtivo is null, "Unclassified assets should come last");
+        TestAssert.Equal(5m, distribution[2].ValorAtual, "Exclude other users' unclassified assets");
+        TestAssert.Equal(result.TotalInvestido, distribution.Sum(s => s.ValorAtual), "Global type totals should decompose the whole portfolio");
+    }
+
     public static async Task ValidatesContradictionsNullBucketsAndForeignGroup()
     {
         var repository = new InMemoryInvestimentoRepository();

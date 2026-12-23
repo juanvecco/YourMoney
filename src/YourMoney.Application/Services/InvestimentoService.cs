@@ -185,6 +185,8 @@ namespace YourMoney.Application.Services
                 .ToList();
 
             var distribuicao = CalcularSubtotaisPorGrupo(investimentos);
+            var distribuicaoPorTipoAtivo = CalcularSubtotaisPorTipoAtivo(investimentos);
+            var carteiraCompleta = filtrados.Count == investimentos.Count;
             return new CarteiraInvestimentosConsolidadaResponse
             {
                 TotalInvestido = investimentos.Sum(i => i.ValorAtual),
@@ -197,19 +199,9 @@ namespace YourMoney.Application.Services
                     acumulados.GetValueOrDefault(r.Id),
                     mesAtual)).ToList(),
                 DistribuicaoCarteira = distribuicao,
-                SubtotaisPorGrupo = filtrados.Count == investimentos.Count ? distribuicao : CalcularSubtotaisPorGrupo(filtrados),
-                SubtotaisPorTipoAtivo = filtrados
-                    .GroupBy(i => i.TipoAtivo)
-                    .Select(g => new SubtotalTipoAtivoInvestimentoResponse
-                    {
-                        TipoAtivo = g.Key?.ToString(),
-                        Nome = RotuloTipoAtivo(g.Key),
-                        QuantidadeInvestimentos = g.Count(),
-                        ValorAtual = g.Sum(i => i.ValorAtual)
-                    })
-                    .OrderBy(g => g.TipoAtivo == null ? 1 : 0)
-                    .ThenBy(g => g.Nome)
-                    .ToList()
+                DistribuicaoPorTipoAtivo = distribuicaoPorTipoAtivo,
+                SubtotaisPorGrupo = carteiraCompleta ? distribuicao : CalcularSubtotaisPorGrupo(filtrados),
+                SubtotaisPorTipoAtivo = carteiraCompleta ? distribuicaoPorTipoAtivo : CalcularSubtotaisPorTipoAtivo(filtrados)
             };
         }
 
@@ -358,6 +350,22 @@ namespace YourMoney.Application.Services
                 .OrderBy(g => g.GrupoObjetivoId == null ? 1 : 0)
                 .ThenBy(g => g.Nome)
                 .ThenBy(g => g.GrupoObjetivoId)
+                .ToList();
+        }
+
+        private static List<SubtotalTipoAtivoInvestimentoResponse> CalcularSubtotaisPorTipoAtivo(List<Investimento> investimentos)
+        {
+            return investimentos
+                .GroupBy(i => i.TipoAtivo)
+                .Select(g => new SubtotalTipoAtivoInvestimentoResponse
+                {
+                    TipoAtivo = g.Key?.ToString(),
+                    Nome = RotuloTipoAtivo(g.Key),
+                    QuantidadeInvestimentos = g.Count(),
+                    ValorAtual = g.Sum(i => i.ValorAtual)
+                })
+                .OrderBy(g => g.TipoAtivo == null ? 1 : 0)
+                .ThenBy(g => g.Nome)
                 .ToList();
         }
 
