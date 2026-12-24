@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using YourMoney.Application.DTOs;
 using YourMoney.Application.Interfaces;
 using YourMoney.Application.Services;
+using YourMoney.Domain.Repositories;
 
 namespace YourMoney.Api.Controllers
 {
@@ -57,6 +58,16 @@ namespace YourMoney.Api.Controllers
             {
                 return FalhaInesperada(ex);
             }
+        }
+
+        [HttpPost("{id:guid}/aportes")]
+        public async Task<IActionResult> Aportar(Guid id, [FromBody] AporteInvestimentoRequest request)
+        {
+            try { return Ok(await _investimentoService.AportarAsync(id, request)); }
+            catch (ArgumentException ex) { return BadRequest(Erro("aporte_invalido", ex.Message)); }
+            catch (KeyNotFoundException ex) { return NotFound(Erro("investimento_nao_encontrado", ex.Message)); }
+            catch (ConflitoAporteInvestimentoException ex) { return Conflict(Erro("saldo_alterado", ex.Message)); }
+            catch (Exception ex) { return FalhaInesperada(ex); }
         }
 
         [HttpDelete("{id:guid}")]

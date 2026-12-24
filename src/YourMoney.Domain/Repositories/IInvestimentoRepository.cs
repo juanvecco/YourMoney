@@ -2,8 +2,15 @@
 
 namespace YourMoney.Domain.Repositories
 {
+    public sealed class ConflitoAporteInvestimentoException : InvalidOperationException
+    {
+        public ConflitoAporteInvestimentoException(Exception inner = null)
+            : base("O investimento mudou ou está inativo. Atualize a carteira antes de continuar.", inner) { }
+    }
+
     public interface IInvestimentoRepository
     {
+        Task<Investimento> SomarAporteAsync(Guid id, string usuarioId, decimal valor, decimal saldoEsperado);
         Task<Investimento> GetByIdAsync(Guid id);
         Task<Investimento> GetByIdAsync(Guid id, string usuarioId);
         Task<List<Investimento>> GetAllAsync();

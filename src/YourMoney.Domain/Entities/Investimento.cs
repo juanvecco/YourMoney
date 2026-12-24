@@ -164,6 +164,20 @@ namespace YourMoney.Domain.Entities
             ValorAtual = novoValor;
         }
 
+        public void AdicionarAporte(decimal valor)
+        {
+            if (valor <= 0 || valor > 999999999.99m || valor != decimal.Round(valor, 2))
+                throw new ArgumentException("Informe um aporte positivo com até duas casas decimais.");
+            if (ValorAtual + valor > 9999999999999999.99m)
+                throw new ArgumentException("O saldo após o aporte ultrapassa o limite permitido.");
+            if (!Ativo)
+                throw new InvalidOperationException("Não é possível aportar em um investimento resgatado.");
+
+            // Distribui somente o acréscimo sem retirar centavos de outros destinos.
+            AjustarAlocacoesObjetivos(ValorAtual + valor, somenteAcrescimo: true);
+            ValorAtual += valor;
+        }
+
         public void SubstituirAlocacoesObjetivos(IEnumerable<(GrupoObjetivoInvestimento Grupo, string Destino, decimal Valor)> alocacoes)
         {
             var novas = alocacoes?.ToList() ?? new List<(GrupoObjetivoInvestimento Grupo, string Destino, decimal Valor)>();
@@ -199,7 +213,7 @@ namespace YourMoney.Domain.Entities
             AssociarGrupoObjetivo(todas.Count == 1 ? todas[0].GrupoObjetivoInvestimento : null);
         }
 
-        private void AjustarAlocacoesObjetivos(decimal novoValor)
+        private void AjustarAlocacoesObjetivos(decimal novoValor, bool somenteAcrescimo = false)
         {
             if (AlocacoesObjetivos.Count == 0)
                 return;
@@ -216,14 +230,17 @@ namespace YourMoney.Domain.Entities
             if (totalAnterior <= 0)
                 return;
 
-            var centavosDistribuiveis = totalCentavos - alocacoes.Count;
+            var centavosDistribuiveis = totalCentavos - (somenteAcrescimo
+                ? decimal.ToInt64(totalAnterior * 100m)
+                : alocacoes.Count);
             var partes = alocacoes.Select(x =>
             {
                 var exato = centavosDistribuiveis * x.ValorAlocado / totalAnterior;
                 var centavos = decimal.ToInt64(decimal.Floor(exato));
-                return (Alocacao: x, Centavos: centavos + 1, Resto: exato - centavos);
+                var baseCentavos = somenteAcrescimo ? decimal.ToInt64(x.ValorAlocado * 100m) : 1;
+                return (Alocacao: x, Centavos: centavos + baseCentavos, Resto: exato - centavos);
             }).ToList();
-            var restantes = centavosDistribuiveis - partes.Sum(x => x.Centavos - 1);
+            var restantes = totalCentavos - partes.Sum(x => x.Centavos);
             var maioresRestos = partes.OrderByDescending(x => x.Resto)
                 .ThenBy(x => x.Alocacao.GrupoObjetivoInvestimentoId)
                 .ToList();

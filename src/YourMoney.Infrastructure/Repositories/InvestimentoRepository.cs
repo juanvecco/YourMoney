@@ -14,6 +14,31 @@ namespace YourMoney.Infrastructure.Repositories
             _context = context;
         }
 
+        public async Task<Investimento> SomarAporteAsync(Guid id, string usuarioId, decimal valor, decimal saldoEsperado)
+        {
+            try
+            {
+                return await _context.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+                {
+                    await using var transacao = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+                    var investimento = await GetByIdAsync(id, usuarioId)
+                        ?? throw new KeyNotFoundException("Investimento não encontrado.");
+                    if (!investimento.Ativo || investimento.ValorAtual != saldoEsperado)
+                        throw new ConflitoAporteInvestimentoException();
+
+                    investimento.AdicionarAporte(valor);
+                    await _context.SaveChangesAsync();
+                    await transacao.CommitAsync();
+                    return investimento;
+                });
+            }
+            catch (Exception ex) when (ex is DbUpdateConcurrencyException || ex.GetBaseException() is
+                Npgsql.PostgresException { SqlState: "40001" or "40P01" } or Microsoft.Data.SqlClient.SqlException { Number: 1205 })
+            {
+                throw new ConflitoAporteInvestimentoException(ex);
+            }
+        }
+
         public async Task<Investimento> GetByIdAsync(Guid id)
         {
             return await _context.Investimentos.FindAsync(id);

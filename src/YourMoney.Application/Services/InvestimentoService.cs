@@ -40,6 +40,15 @@ namespace YourMoney.Application.Services
             await _investimentoRepository.AdicionarAsync(investimento);
         }
 
+        public async Task<InvestimentoResponse> AportarAsync(Guid id, AporteInvestimentoRequest request)
+        {
+            if (request is null || request.SaldoEsperado <= 0 || request.SaldoEsperado != NormalizarDecimal(request.SaldoEsperado))
+                throw new ArgumentException("Informe o saldo esperado do investimento.");
+            var investimento = await _investimentoRepository.SomarAporteAsync(
+                id, _currentUserService.UserId, request.Valor, request.SaldoEsperado);
+            return Mapear(investimento);
+        }
+
         public async Task<CriarInvestimentoResponse> CriarInvestimentoAsync(CriarInvestimentoRequest request)
         {
             ValidarEscrita(request);

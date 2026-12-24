@@ -103,6 +103,15 @@ namespace YourMoney.Tests.Fixtures
     {
         public List<Investimento> Investimentos { get; } = new();
 
+        public async Task<Investimento> SomarAporteAsync(Guid id, string usuarioId, decimal valor, decimal saldoEsperado)
+        {
+            var investimento = await GetByIdAsync(id, usuarioId) ?? throw new KeyNotFoundException();
+            if (!investimento.Ativo || investimento.ValorAtual != saldoEsperado)
+                throw new ConflitoAporteInvestimentoException();
+            investimento.AdicionarAporte(valor);
+            return investimento;
+        }
+
         public Task<Investimento> GetByIdAsync(Guid id) => Task.FromResult(Investimentos.FirstOrDefault(i => i.Id == id)!);
         public Task<Investimento> GetByIdAsync(Guid id, string usuarioId) => Task.FromResult(Investimentos.FirstOrDefault(i => i.Id == id && i.UsuarioId == usuarioId)!);
         public Task<List<Investimento>> GetAllAsync() => Task.FromResult(Investimentos.ToList());
@@ -166,6 +175,7 @@ namespace YourMoney.Tests.Fixtures
 
     public class FakeInvestimentoService : IInvestimentoService
     {
+        public Task<InvestimentoResponse> AportarAsync(Guid id, AporteInvestimentoRequest request) => throw new NotImplementedException();
         public CriarInvestimentoResponse CreateResponse { get; set; } = new();
         public CriarInvestimentoRequest? LastRequest { get; private set; }
         public AtualizarInvestimentoRequest? LastUpdateRequest { get; private set; }

@@ -1,5 +1,7 @@
 namespace YourMoney.Application.DTOs
 {
+    public sealed record AporteInvestimentoRequest(decimal Valor, decimal SaldoEsperado);
+
     public class InvestimentoDto
     {
         public Guid Id { get; set; }

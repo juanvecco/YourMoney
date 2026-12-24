@@ -5,6 +5,7 @@ namespace YourMoney.Application.Interfaces
 {
     public interface IInvestimentoService
     {
+        Task<InvestimentoResponse> AportarAsync(Guid id, AporteInvestimentoRequest request);
         Task AdicionarInvestimentoAsync(Investimento investimento);
         Task<CriarInvestimentoResponse> CriarInvestimentoAsync(CriarInvestimentoRequest request);
         Task<InvestimentoResponse> AtualizarInvestimentoAsync(Guid id, AtualizarInvestimentoRequest request);
